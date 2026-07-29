@@ -5,9 +5,12 @@ __pycache__/
 
 .env
 .env.*
+!.env.example
+.venv/
 
 data.sqlite3
 *.sqlite3
 *.db
 
+config/system.json
 config/local.json

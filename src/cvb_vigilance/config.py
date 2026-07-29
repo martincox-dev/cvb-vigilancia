@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,7 +51,7 @@ class AppConfig:
 
 
 def load_config(path: str | Path) -> AppConfig:
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    raw = _resolve_env_placeholders(json.loads(Path(path).read_text(encoding="utf-8")))
     devices = [Device(**device) for device in raw["devices"]]
     rules = [EmailRule(**rule) for rule in raw["email_rules"]]
     paj_rules = [PajAlertRule(**rule) for rule in raw.get("paj_alert_rules", [])]
@@ -68,3 +69,17 @@ def load_config(path: str | Path) -> AppConfig:
         paj_api=paj_api,
         notifiers=notifiers,
     )
+
+
+def _resolve_env_placeholders(value):
+    if isinstance(value, dict):
+        return {key: _resolve_env_placeholders(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_resolve_env_placeholders(item) for item in value]
+    if isinstance(value, str) and value.startswith("env:"):
+        env_name = value[4:]
+        resolved = os.environ.get(env_name)
+        if resolved is None:
+            raise RuntimeError(f"Missing environment variable referenced from config: {env_name}")
+        return resolved
+    return value

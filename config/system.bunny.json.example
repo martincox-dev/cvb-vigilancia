@@ -29,7 +29,7 @@
     "password_env": "PAJ_API_PASSWORD",
     "language": "en",
     "timezone": "Europe/Madrid",
-    "poll_limit": 50,
+    "poll_limit": 25,
     "verify_tls": true
   },
   "paj_alert_rules": [
@@ -94,8 +94,8 @@
   "notifiers": [
     {
       "type": "telegram",
-      "bot_token": "123456789:replace-with-real-token",
-      "chat_id": "-1001234567890",
+      "bot_token": "env:TELEGRAM_BOT_TOKEN",
+      "chat_id": "env:TELEGRAM_CHAT_ID",
       "disable_notification": false,
       "timeout_seconds": 5
     }

@@ -5,6 +5,7 @@ import os
 import ssl
 import urllib.parse
 import urllib.request
+from urllib.error import HTTPError
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -38,11 +39,22 @@ class PajApiClient:
         request = urllib.request.Request(
             urllib.parse.urljoin(self.config.base_url, "/api/v1/login"),
             data=payload,
-            headers={"accept": "application/json", "Content-Type": "application/json"},
+            headers={
+                "accept": "application/json",
+                "Content-Type": "application/json",
+                # Match the successful manual curl path more closely.
+                "User-Agent": "curl/8.7.1",
+            },
             method="POST",
         )
-        with urllib.request.urlopen(request, context=self._ssl_context, timeout=20) as response:
-            raw = json.loads(response.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(request, context=self._ssl_context, timeout=20) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(
+                f"PAJ login failed with HTTP {exc.code}: {detail or exc.reason}"
+            ) from exc
         token = raw.get("success", {}).get("token")
         if not token:
             raise RuntimeError(f"PAJ login returned no token: {raw}")
@@ -57,11 +69,21 @@ class PajApiClient:
             url = f"{url}?{urllib.parse.urlencode(params)}"
         request = urllib.request.Request(
             url,
-            headers={"accept": "application/json", "Authorization": f"Bearer {token}"},
+            headers={
+                "accept": "application/json",
+                "Authorization": f"Bearer {token}",
+                "User-Agent": "curl/8.7.1",
+            },
             method="GET",
         )
-        with urllib.request.urlopen(request, context=self._ssl_context, timeout=20) as response:
-            raw = json.loads(response.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(request, context=self._ssl_context, timeout=20) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(
+                f"PAJ notifications fetch failed with HTTP {exc.code}: {detail or exc.reason}"
+            ) from exc
         items = raw.get("success", [])
         return [self._to_notification(item) for item in items]
 

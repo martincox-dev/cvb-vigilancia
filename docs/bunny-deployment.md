@@ -30,6 +30,9 @@ No persistas secretos en el repo.
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
 - `BUNNY_API_KEY`
+- `CVB_CONFIG_PATH`
+- `CVB_DB_PATH`
+- `CVB_SYNC_INTERVAL_SECONDS`
 
 ## Despliegue recomendado
 
@@ -40,6 +43,16 @@ No persistas secretos en el repo.
 5. Guardar `data.sqlite3` en ese volumen persistente.
 6. Configurar variables de entorno en Bunny, no en `config/system.json`.
 7. Programar un cron externo o interno para ejecutar la sincronizacion de PAJ cada 30-60 segundos.
+
+## Imagen y arranque
+
+- La imagen usa [Dockerfile](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/Dockerfile).
+- El entrypoint es [scripts/entrypoint.sh](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/scripts/entrypoint.sh).
+- El workflow [publish-image.yml](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/.github/workflows/publish-image.yml) publica la imagen a `ghcr.io/martincox-dev/cvb-vigilancia`.
+- El entrypoint hace dos cosas:
+  - arranca la API en el puerto `8080`
+  - lanza un bucle de sincronizacion PAJ cada `CVB_SYNC_INTERVAL_SECONDS`
+  - si falta el fichero de config final, lo crea desde una plantilla
 
 ## Decision oficial para la v1
 
@@ -86,8 +99,43 @@ Para un sistema de vigilancia conviene separar completamente:
 1. Crear un `Magic Container` nuevo solo para `cvb-vigilancia-api`.
 2. Crear un volumen persistente nuevo solo para este proyecto.
 3. Montar el volumen en una ruta fija para la SQLite.
-4. Configurar `PAJ_API_EMAIL`, `PAJ_API_PASSWORD`, `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`.
-5. Desplegar una sola instancia en una sola region UE.
-6. Ejecutar una primera sincronizacion manual de PAJ.
-7. Verificar que Telegram recibe alertas reales.
-8. Activar polling programado.
+4. Copiar `config/system.example.json` a `config/system.json` localmente antes de construir o montar una configuracion equivalente.
+   Mejor base recomendada: `config/system.bunny.json.example`.
+5. Configurar `PAJ_API_EMAIL`, `PAJ_API_PASSWORD`, `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`.
+6. Configurar `CVB_DB_PATH` a una ruta dentro del volumen persistente.
+7. Configurar `CVB_SYNC_INTERVAL_SECONDS` segun la cadencia deseada.
+8. Desplegar una sola instancia en una sola region UE.
+9. Ejecutar una primera sincronizacion manual de PAJ.
+10. Verificar que Telegram recibe alertas reales.
+11. Activar polling programado o dejar el bucle interno activo.
+
+## Siguiente paso practico
+
+Antes de crear la app en Bunny, deja que GitHub Actions publique al menos una imagen en GHCR.
+Con eso, el contenedor de Bunny puede apuntar a:
+
+- `ghcr.io/martincox-dev/cvb-vigilancia:latest`
+
+o a una etiqueta concreta de commit si prefieres despliegues mas controlados.
+
+## Valores recomendados para Bunny v1
+
+- `CVB_CONFIG_PATH=/app/config/system.bunny.json`
+- `CVB_DB_PATH=/data/cvb-vigilancia/data.sqlite3`
+- `CVB_SYNC_INTERVAL_SECONDS=60`
+- `CVB_HOST=0.0.0.0`
+- `CVB_PORT=8080`
+- `CVB_CONFIG_TEMPLATE_PATH=/app/config/system.bunny.json.example`
+
+## Fichero de configuracion recomendado
+
+Usa como punto de partida:
+
+- [config/system.bunny.json.example](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/config/system.bunny.json.example)
+
+Ajusta antes de desplegar:
+
+- `devices[].paj_device_ids`
+- nombres reales de embarcaciones
+- tipos de alerta que finalmente useis
+- `disable_notification` si quereis pruebas silenciosas al principio
