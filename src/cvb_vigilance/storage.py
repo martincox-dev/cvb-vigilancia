@@ -62,6 +62,7 @@ class Storage:
                 CREATE TABLE IF NOT EXISTS device_heartbeats (
                     device_id TEXT PRIMARY KEY,
                     source_device_id TEXT,
+                    imei TEXT,
                     last_contact_at TEXT,
                     battery_level INTEGER,
                     latitude REAL,
@@ -83,6 +84,11 @@ class Storage:
             }
             if "source_event_id" not in columns:
                 conn.execute("ALTER TABLE events ADD COLUMN source_event_id TEXT")
+            hb_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(device_heartbeats)").fetchall()
+            }
+            if "imei" not in hb_columns:
+                conn.execute("ALTER TABLE device_heartbeats ADD COLUMN imei TEXT")
 
     def save_event(self, event: ParsedEvent) -> int:
         with self._connect() as conn:
@@ -280,16 +286,18 @@ class Storage:
         latitude: float | None,
         longitude: float | None,
         speed: float | None,
+        imei: str | None = None,
     ) -> None:
         with self._connect() as conn:
             conn.execute(
                 """
                 INSERT INTO device_heartbeats (
-                    device_id, source_device_id, last_contact_at, battery_level,
+                    device_id, source_device_id, imei, last_contact_at, battery_level,
                     latitude, longitude, speed, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(device_id) DO UPDATE SET
                     source_device_id = excluded.source_device_id,
+                    imei = excluded.imei,
                     last_contact_at = excluded.last_contact_at,
                     battery_level = excluded.battery_level,
                     latitude = excluded.latitude,
@@ -300,6 +308,7 @@ class Storage:
                 (
                     device_id,
                     source_device_id,
+                    imei,
                     last_contact_at.isoformat() if last_contact_at else None,
                     battery_level,
                     latitude,

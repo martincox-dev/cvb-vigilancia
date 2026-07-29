@@ -87,6 +87,35 @@ class PajApiClient:
         items = raw.get("success", [])
         return [self._to_notification(item) for item in items]
 
+    def fetch_devices(self, token: str) -> dict[int, str]:
+        """Mapa id_interno -> IMEI (el identificador que ve el usuario en la app PAJ)."""
+        url = urllib.parse.urljoin(self.config.base_url, "/api/v1/device")
+        request = urllib.request.Request(
+            url,
+            headers={
+                "accept": "application/json",
+                "Authorization": f"Bearer {token}",
+                "User-Agent": "curl/8.7.1",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(request, context=self._ssl_context, timeout=20) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(
+                f"PAJ device list fetch failed with HTTP {exc.code}: {detail or exc.reason}"
+            ) from exc
+        result: dict[int, str] = {}
+        for item in raw.get("success", []):
+            if item.get("id") is None:
+                continue
+            imei = item.get("imei") or item.get("name")
+            if imei:
+                result[int(item["id"])] = str(imei)
+        return result
+
     def fetch_last_point(self, token: str, device_source_id: int) -> dict | None:
         """Último punto GPS del dispositivo: heartbeat real (contacto, batería, posición)."""
         path = f"/api/v1/trackerdata/{device_source_id}/last_points"
@@ -179,6 +208,10 @@ def sync_latest_notifications(service, config: AppConfig) -> list[dict]:
 def refresh_device_heartbeats(service, config: AppConfig, client: PajApiClient, token: str) -> None:
     """Consulta el último punto GPS de cada dispositivo y guarda su heartbeat real."""
     tz = ZoneInfo(config.timezone)
+    try:
+        imei_by_id = client.fetch_devices(token)
+    except Exception:  # noqa: BLE001
+        imei_by_id = {}
     for device in config.devices:
         for paj_id in device.paj_device_ids or []:
             point = client.fetch_last_point(token, paj_id)
@@ -192,6 +225,7 @@ def refresh_device_heartbeats(service, config: AppConfig, client: PajApiClient, 
             service.storage.upsert_heartbeat(
                 device_id=device.device_id,
                 source_device_id=str(paj_id),
+                imei=imei_by_id.get(paj_id),
                 last_contact_at=last_contact,
                 battery_level=point.get("battery_level"),
                 latitude=point.get("latitude"),

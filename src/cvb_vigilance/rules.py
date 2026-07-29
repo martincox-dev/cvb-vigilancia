@@ -30,6 +30,14 @@ def evaluate_event(config: AppConfig, storage: Storage, event: ParsedEvent) -> D
             should_notify=False,
         )
 
+    if event.alert_type == "geofence_enter":
+        # La ENTRADA en geovalla se registra pero no moviliza: solo nos importa la salida.
+        return Decision(
+            status="logged",
+            reason="entry_not_actionable",
+            should_notify=False,
+        )
+
     if storage.has_recent_notified_event(
         event.device_id, event.alert_type, event.occurred_at, config.dedupe_minutes
     ):

@@ -37,6 +37,43 @@ class RuleTests(unittest.TestCase):
         decision = evaluate_event(self.config, self.storage, event)
         self.assertEqual(decision.reason, "outside_active_window")
 
+    def _event(self, alert_type, when, severity="high"):
+        return ParsedEvent(
+            source="paj_api",
+            source_event_id=None,
+            device_id="laser-azul",
+            device_name="Socio 24",
+            alert_type=alert_type,
+            severity=severity,
+            occurred_at=when,
+            received_at=when,
+            position=None,
+            raw_subject="test",
+            raw_body="test",
+        )
+
+    def test_geofence_exit_inside_window_alerts(self) -> None:
+        # Salida de geovallado DENTRO de horario (03:00) -> alerta.
+        when = datetime(2026, 7, 29, 3, 0, tzinfo=ZoneInfo("Europe/Madrid"))
+        decision = evaluate_event(self.config, self.storage, self._event("geofence_exit", when))
+        self.assertEqual(decision.status, "alerted")
+        self.assertTrue(decision.should_notify)
+        self.assertIsNotNone(decision.notification_text)
+
+    def test_geofence_exit_outside_window_no_alert(self) -> None:
+        # Salida de geovallado FUERA de horario (13:00) -> registrada, sin alerta.
+        when = datetime(2026, 7, 29, 13, 0, tzinfo=ZoneInfo("Europe/Madrid"))
+        decision = evaluate_event(self.config, self.storage, self._event("geofence_exit", when))
+        self.assertEqual(decision.reason, "outside_active_window")
+        self.assertFalse(decision.should_notify)
+
+    def test_geofence_enter_never_alerts(self) -> None:
+        # La ENTRADA en geovalla no moviliza ni siquiera en horario activo.
+        when = datetime(2026, 7, 29, 3, 0, tzinfo=ZoneInfo("Europe/Madrid"))
+        decision = evaluate_event(self.config, self.storage, self._event("geofence_enter", when, "low"))
+        self.assertFalse(decision.should_notify)
+        self.assertEqual(decision.reason, "entry_not_actionable")
+
     def test_movement_requires_confirmation(self) -> None:
         event = ParsedEvent(
             source="paj_email",

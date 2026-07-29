@@ -162,11 +162,16 @@ def _build_device_entry(device_id, name, sensitive, event_row, hb, now, tz, dash
     )
 
     source_device_id = (hb.get("source_device_id") if hb else None) or paj_id
+    imei = hb.get("imei") if hb else None
+    # Identificador visible = IMEI (el que ve el usuario en la app PAJ); si no, el id interno.
+    display_id = imei or source_device_id
 
     return {
         "device_id": device_id,
         "name": name,
         "source_device_id": source_device_id,
+        "imei": imei,
+        "display_id": display_id,
         "sensitive": sensitive,
         "status": status,
         "status_source": status_source,
@@ -511,8 +516,8 @@ function renderDevices(devices) {
       : '<span class="no">—</span>';
     const src = d.status_source === "eventos"
       ? ' <span class="muted" title="Sin heartbeat; estado inferido por eventos">(inferido)</span>' : '';
-    const devId = d.source_device_id
-      ? '<div class="dev-id">ID ' + d.source_device_id + '</div>' : '';
+    const devId = d.display_id
+      ? '<div class="dev-id">ID ' + d.display_id + '</div>' : '';
     return '<div class="device d-' + d.status + '">' +
       '<div class="top"><div class="name-wrap"><span class="name">' + d.name + '</span>' + devId + '</div>' +
       statusPill(d.status) + '</div>' +
