@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import json
+import os
+import ssl
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from .config import AppConfig, PajApiConfig
+from .models import RawPajNotification
+
+
+class PajApiClient:
+    def __init__(self, config: PajApiConfig) -> None:
+        self.config = config
+        self._ssl_context = ssl.create_default_context()
+        if not config.verify_tls:
+            self._ssl_context.check_hostname = False
+            self._ssl_context.verify_mode = ssl.CERT_NONE
+
+    def login(self) -> str:
+        email = os.environ.get(self.config.email_env)
+        password = os.environ.get(self.config.password_env)
+        if not email or not password:
+            raise RuntimeError(
+                f"Missing PAJ credentials in env vars {self.config.email_env} / {self.config.password_env}"
+            )
+        payload = json.dumps(
+            {
+                "email": email,
+                "password": password,
+                "language": self.config.language,
+                "timezone": self.config.timezone,
+            }
+        ).encode("utf-8")
+        request = urllib.request.Request(
+            urllib.parse.urljoin(self.config.base_url, "/api/v1/login"),
+            data=payload,
+            headers={"accept": "application/json", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, context=self._ssl_context, timeout=20) as response:
+            raw = json.loads(response.read().decode("utf-8"))
+        token = raw.get("success", {}).get("token")
+        if not token:
+            raise RuntimeError(f"PAJ login returned no token: {raw}")
+        return token
+
+    def fetch_notifications(self, token: str, limit: int | None = None) -> list[RawPajNotification]:
+        params = {}
+        if limit:
+            params["noOfNotification"] = str(limit)
+        url = urllib.parse.urljoin(self.config.base_url, "/api/v1/notifications")
+        if params:
+            url = f"{url}?{urllib.parse.urlencode(params)}"
+        request = urllib.request.Request(
+            url,
+            headers={"accept": "application/json", "Authorization": f"Bearer {token}"},
+            method="GET",
+        )
+        with urllib.request.urlopen(request, context=self._ssl_context, timeout=20) as response:
+            raw = json.loads(response.read().decode("utf-8"))
+        items = raw.get("success", [])
+        return [self._to_notification(item) for item in items]
+
+    def _to_notification(self, item: dict) -> RawPajNotification:
+        occurred_at = datetime.fromtimestamp(
+            int(item["dateunix"]),
+            tz=ZoneInfo(self.config.timezone),
+        )
+        return RawPajNotification(
+            notification_id=int(item["id"]),
+            device_source_id=int(item["iddevice"]),
+            title=item.get("bezeichnung") or "PAJ notification",
+            message=item.get("meldung"),
+            meldungtyp=int(item["meldungtyp"]),
+            occurred_at=occurred_at,
+            latitude=float(item["lat"]) if item.get("lat") is not None else None,
+            longitude=float(item["lng"]) if item.get("lng") is not None else None,
+            is_read=bool(item.get("isread")),
+            suppressed=bool(item.get("suppressed")),
+            raw_payload=item,
+        )
+
+
+def sync_latest_notifications(service, config: AppConfig) -> list[dict]:
+    if not config.paj_api:
+        raise RuntimeError("PAJ API config is missing")
+    client = PajApiClient(config.paj_api)
+    token = client.login()
+    notifications = client.fetch_notifications(token, limit=config.paj_api.poll_limit)
+    results: list[dict] = []
+    for notification in sorted(notifications, key=lambda item: item.notification_id):
+        results.append(service.process_raw_paj_notification(notification))
+    return results

@@ -1,0 +1,8 @@
+[project]
+name = "cvb-vigilance"
+version = "0.1.0"
+description = "Motor de vigilancia basado en eventos para Club de Vela Benicasim."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

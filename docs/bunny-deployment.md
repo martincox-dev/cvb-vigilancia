@@ -1,0 +1,93 @@
+# Bunny deployment
+
+## Criterio de seguridad y alcance
+
+- No reutilizar ni modificar recursos existentes de IMK.
+- Crear recursos nuevos para este proyecto: `Magic Container`, `Database` y, si hiciera falta, `Storage`.
+- No guardar la Global API Key de Bunny en archivos versionados.
+- Usar variables de entorno o secretos del proveedor.
+
+## Topologia recomendada
+
+### v1
+
+- 1 `Magic Container` nuevo en region UE.
+- 1 `Magic Container` nuevo con `SQLite` local como unica base de datos de la v1.
+- 0 CDN necesario para la API.
+- 0 Storage necesario en v1 salvo que luego guardemos imagenes o evidencias.
+
+## Nombres sugeridos de recursos nuevos
+
+- `cvb-vigilancia-api`
+- `cvb-vigilancia-artifacts` solo si mas adelante hace falta almacenamiento de ficheros
+
+## Variables de entorno
+
+No persistas secretos en el repo.
+
+- `PAJ_API_EMAIL`
+- `PAJ_API_PASSWORD`
+- `TELEGRAM_BOT_TOKEN`
+- `TELEGRAM_CHAT_ID`
+- `BUNNY_API_KEY`
+
+## Despliegue recomendado
+
+1. Crear un `Magic Container` nuevo para la app Python.
+2. Elegir una sola region europea.
+3. Desactivar cualquier autoscaling horizontal o multi-region para no introducir escritores concurrentes sobre SQLite.
+4. Montar un volumen nuevo y exclusivo para este proyecto.
+5. Guardar `data.sqlite3` en ese volumen persistente.
+6. Configurar variables de entorno en Bunny, no en `config/system.json`.
+7. Programar un cron externo o interno para ejecutar la sincronizacion de PAJ cada 30-60 segundos.
+
+## Decision oficial para la v1
+
+La v1 funcionara con:
+
+- `Python app` en un `Magic Container` nuevo
+- `SQLite` local persistido en volumen nuevo
+- `Telegram` como unico canal de salida
+
+No se creara por ahora una `Bunny Database` separada.
+
+## Por que no tocar nada existente
+
+Magic Containers y volúmenes persistentes pueden inducir estados laterales si se reaprovechan recursos compartidos.
+Para un sistema de vigilancia conviene separar completamente:
+
+- logs
+- base de datos
+- secretos
+- lifecycle del despliegue
+
+## Recomendacion de base de datos
+
+### Piloto corto
+
+- SQLite local persistido en volumen del propio Magic Container.
+- Valido mientras haya una sola instancia y una sola region.
+
+### Sistema operativo real
+
+- Base de datos nueva y separada del contenedor.
+- Preferencia: PostgreSQL gestionado.
+- `Bunny Database` es aceptable si encaja con vuestro flujo, pero validaria antes sus limites para escritura, auditoria y evolucion futura.
+
+## Limites aceptados en esta decision
+
+- No alta disponibilidad real de base de datos.
+- No escalado horizontal del backend.
+- No varios workers escribiendo a la vez.
+- Migracion futura previsible a PostgreSQL si el sistema crece.
+
+## Checklist de despliegue v1
+
+1. Crear un `Magic Container` nuevo solo para `cvb-vigilancia-api`.
+2. Crear un volumen persistente nuevo solo para este proyecto.
+3. Montar el volumen en una ruta fija para la SQLite.
+4. Configurar `PAJ_API_EMAIL`, `PAJ_API_PASSWORD`, `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`.
+5. Desplegar una sola instancia en una sola region UE.
+6. Ejecutar una primera sincronizacion manual de PAJ.
+7. Verificar que Telegram recibe alertas reales.
+8. Activar polling programado.

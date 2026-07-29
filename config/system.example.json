@@ -1,0 +1,103 @@
+{
+  "timezone": "Europe/Madrid",
+  "active_window": {
+    "start": "01:00",
+    "end": "07:00"
+  },
+  "dedupe_minutes": 15,
+  "movement_confirmation_window_minutes": 10,
+  "movement_confirmation_count": 2,
+  "devices": [
+    {
+      "device_id": "laser-azul",
+      "name": "Laser Azul",
+      "matchers": ["Laser Azul", "PAJ123"],
+      "paj_device_ids": [1011371075],
+      "sensitive": true
+    },
+    {
+      "device_id": "optimist-01",
+      "name": "Optimist 01",
+      "matchers": ["Optimist 01", "PAJ124"],
+      "paj_device_ids": [1011371076],
+      "sensitive": true
+    }
+  ],
+  "paj_api": {
+    "base_url": "https://api.paj-gps.com",
+    "email_env": "PAJ_API_EMAIL",
+    "password_env": "PAJ_API_PASSWORD",
+    "language": "en",
+    "timezone": "Europe/Madrid",
+    "poll_limit": 50,
+    "verify_tls": true
+  },
+  "paj_alert_rules": [
+    {
+      "meldungtyp": 1,
+      "alert_type": "movement",
+      "severity": "medium"
+    },
+    {
+      "meldungtyp": 2,
+      "alert_type": "low_battery",
+      "severity": "low"
+    },
+    {
+      "meldungtyp": 4,
+      "alert_type": "sos",
+      "severity": "high"
+    },
+    {
+      "meldungtyp": 6,
+      "alert_type": "tamper",
+      "severity": "high"
+    },
+    {
+      "meldungtyp": 10,
+      "alert_type": "geofence_enter",
+      "severity": "low"
+    },
+    {
+      "meldungtyp": 11,
+      "alert_type": "geofence_exit",
+      "severity": "high"
+    },
+    {
+      "meldungtyp": 22,
+      "alert_type": "gps_offline",
+      "severity": "medium"
+    }
+  ],
+  "email_rules": [
+    {
+      "pattern": "(?i)geofence|geo.?fence|outside zone|left the zone",
+      "alert_type": "geofence_exit",
+      "severity": "high"
+    },
+    {
+      "pattern": "(?i)movement|motion|shock|vibration",
+      "alert_type": "movement",
+      "severity": "medium"
+    },
+    {
+      "pattern": "(?i)battery",
+      "alert_type": "low_battery",
+      "severity": "low"
+    },
+    {
+      "pattern": "(?i)offline|signal lost",
+      "alert_type": "gps_offline",
+      "severity": "medium"
+    }
+  ],
+  "notifiers": [
+    {
+      "type": "telegram",
+      "bot_token": "123456789:replace-with-real-token",
+      "chat_id": "-1001234567890",
+      "disable_notification": false,
+      "timeout_seconds": 5
+    }
+  ]
+}

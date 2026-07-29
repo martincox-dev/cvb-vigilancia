@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CVB Vigilancia - Stack de Arquitectura</title>
+  <style>
+    :root {
+      --bg: #f4f6f1;
+      --panel: #fbfcf8;
+      --ink: #182119;
+      --muted: #586456;
+      --line: #c8d0c3;
+      --ingest: #d8efe0;
+      --core: #dce8f6;
+      --notify: #f9e0bf;
+      --future: #eadcf7;
+      --accent: #0d6b3c;
+      --shadow: 0 18px 48px rgba(24, 33, 25, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(216, 239, 224, 0.9), transparent 28%),
+        radial-gradient(circle at top right, rgba(249, 224, 191, 0.65), transparent 30%),
+        linear-gradient(180deg, #f7f8f3 0%, var(--bg) 100%);
+      color: var(--ink);
+    }
+
+    .page {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 32px 20px 56px;
+    }
+
+    .hero {
+      display: grid;
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      width: fit-content;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(13, 107, 60, 0.08);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(32px, 4vw, 56px);
+      line-height: 1;
+      letter-spacing: -0.03em;
+    }
+
+    .subtitle {
+      max-width: 900px;
+      margin: 0;
+      font-size: 18px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pill {
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(251, 252, 248, 0.8);
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(240px, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    .column {
+      display: grid;
+      gap: 14px;
+    }
+
+    .column-header {
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: rgba(251, 252, 248, 0.82);
+      box-shadow: var(--shadow);
+    }
+
+    .column-header h2 {
+      margin: 0 0 6px;
+      font-size: 18px;
+    }
+
+    .column-header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .card {
+      position: relative;
+      padding: 18px;
+      border-radius: 22px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 6px;
+      border-radius: 22px 0 0 22px;
+      background: var(--accent);
+    }
+
+    .card.ingest {
+      background: linear-gradient(180deg, rgba(216, 239, 224, 0.9), rgba(251, 252, 248, 0.96));
+    }
+
+    .card.core {
+      background: linear-gradient(180deg, rgba(220, 232, 246, 0.92), rgba(251, 252, 248, 0.96));
+    }
+
+    .card.notify {
+      background: linear-gradient(180deg, rgba(249, 224, 191, 0.92), rgba(251, 252, 248, 0.96));
+    }
+
+    .card.future {
+      background: linear-gradient(180deg, rgba(234, 220, 247, 0.92), rgba(251, 252, 248, 0.96));
+    }
+
+    .card.ingest::before { background: #2d8a52; }
+    .card.core::before { background: #3673b7; }
+    .card.notify::before { background: #c97a12; }
+    .card.future::before { background: #8b57b3; }
+
+    .stack-label {
+      margin: 0 0 10px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 20px;
+    }
+
+    .card p {
+      margin: 0 0 14px;
+      color: var(--muted);
+      line-height: 1.5;
+      font-size: 14px;
+    }
+
+    .list {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .list li {
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.55);
+      border: 1px solid rgba(200, 208, 195, 0.8);
+      font-size: 14px;
+      line-height: 1.35;
+    }
+
+    .flow {
+      margin-top: 26px;
+      padding: 22px;
+      border-radius: 26px;
+      border: 1px solid var(--line);
+      background: rgba(251, 252, 248, 0.86);
+      box-shadow: var(--shadow);
+    }
+
+    .flow h2 {
+      margin: 0 0 16px;
+      font-size: 22px;
+    }
+
+    .flow-line {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(110px, 1fr));
+      gap: 12px;
+      align-items: center;
+    }
+
+    .step {
+      position: relative;
+      padding: 16px 14px;
+      min-height: 96px;
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      background: white;
+      display: grid;
+      align-content: start;
+      gap: 8px;
+    }
+
+    .step strong {
+      font-size: 15px;
+    }
+
+    .step span {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    .arrow {
+      justify-self: center;
+      width: 100%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent 0%, var(--line) 12%, var(--line) 88%, transparent 100%);
+      position: relative;
+    }
+
+    .arrow::after {
+      content: "";
+      position: absolute;
+      right: 8px;
+      top: -4px;
+      border-left: 10px solid var(--line);
+      border-top: 5px solid transparent;
+      border-bottom: 5px solid transparent;
+    }
+
+    .note {
+      margin-top: 22px;
+      padding: 18px 20px;
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      background: rgba(13, 107, 60, 0.06);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+
+    .note strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 15px;
+    }
+
+    @media (max-width: 1180px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(260px, 1fr));
+      }
+
+      .flow-line {
+        grid-template-columns: 1fr;
+      }
+
+      .arrow {
+        width: 2px;
+        height: 26px;
+        background: linear-gradient(180deg, transparent 0%, var(--line) 12%, var(--line) 88%, transparent 100%);
+      }
+
+      .arrow::after {
+        right: -4px;
+        top: 18px;
+        border-left: 5px solid transparent;
+        border-right: 5px solid transparent;
+        border-top: 10px solid var(--line);
+        border-bottom: 0;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .page {
+        padding: 22px 14px 36px;
+      }
+
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .card h3 {
+        font-size: 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="hero">
+      <span class="eyebrow">CVB Vigilancia · V1</span>
+      <h1>Stack de arquitectura</h1>
+      <p class="subtitle">
+        Visualización del stack recomendado para la primera versión: sensores PAJ como origen, backend en Python sobre VPS, reglas de filtrado nocturno, persistencia local y Telegram como canal único de aviso.
+      </p>
+      <div class="meta">
+        <span class="pill">Origen actual: email de PAJ</span>
+        <span class="pill">Backend: Python</span>
+        <span class="pill">Despliegue: VPS</span>
+        <span class="pill">Canal V1: Telegram Bot API</span>
+      </div>
+    </section>
+
+    <section class="grid" aria-label="Capas del stack">
+      <div class="column">
+        <div class="column-header">
+          <h2>1. Fuentes</h2>
+          <p>Eventos que disparan la vigilancia y futuros sensores añadibles.</p>
+        </div>
+        <article class="card ingest">
+          <p class="stack-label">Entrada actual</p>
+          <h3>PAJ GPS Finder</h3>
+          <p>Genera correo con alertas de geovalla, movimiento, batería o pérdida de señal.</p>
+          <ul class="list">
+            <li>5 dispositivos en embarcaciones sensibles</li>
+            <li>Cobertura móvil, sin WiFi ni suministro local</li>
+            <li>Email usado como evento normalizado de entrada</li>
+          </ul>
+        </article>
+        <article class="card future">
+          <p class="stack-label">Extensión</p>
+          <h3>Sensores futuros</h3>
+          <p>Fuentes que entrarán por la misma capa lógica sin rediseñar el sistema.</p>
+          <ul class="list">
+            <li>Sensores de vibración</li>
+            <li>LoRa / gateways remotos</li>
+            <li>GPS de otros fabricantes</li>
+            <li>Cámaras IP para verificación</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="column">
+        <div class="column-header">
+          <h2>2. Ingesta</h2>
+          <p>Captura y traduce cada alerta a un formato estable para el motor.</p>
+        </div>
+        <article class="card ingest">
+          <p class="stack-label">Capa de entrada</p>
+          <h3>Buzón dedicado</h3>
+          <p>Recepción por IMAP o reenvío controlado a webhook, aislado del correo normal del club.</p>
+          <ul class="list">
+            <li>Lectura automática de correos no leídos</li>
+            <li>Control del remitente y trazabilidad</li>
+            <li>Posibilidad de medir latencia real del proveedor</li>
+          </ul>
+        </article>
+        <article class="card core">
+          <p class="stack-label">Normalización</p>
+          <h3>Parser de eventos</h3>
+          <p>Extrae `device_id`, `alert_type`, `received_at` y coordenadas para producir un evento común.</p>
+          <ul class="list">
+            <li>Reglas por regex configurables</li>
+            <li>Resolución de dispositivo por alias</li>
+            <li>Estructura preparada para multi-fuente</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="column">
+        <div class="column-header">
+          <h2>3. Núcleo</h2>
+          <p>El cerebro operativo que decide si movilizar o no a la guardia.</p>
+        </div>
+        <article class="card core">
+          <p class="stack-label">Reglas</p>
+          <h3>Motor de decisión</h3>
+          <p>Evalúa franja horaria, tipología de alerta, sensibilidad del dispositivo y prioridad.</p>
+          <ul class="list">
+            <li>Ventana activa: 01:00 - 07:00</li>
+            <li>`geofence_exit` alerta inmediata</li>
+            <li>`movement` exige confirmación por repetición</li>
+            <li>`low_battery` queda como incidencia</li>
+          </ul>
+        </article>
+        <article class="card core">
+          <p class="stack-label">Robustez</p>
+          <h3>Anti-ruido + auditoría</h3>
+          <p>Reduce falsos positivos y deja rastro completo de qué pasó y por qué se avisó.</p>
+          <ul class="list">
+            <li>Deduplicación por dispositivo y tipo</li>
+            <li>Cooldown temporal</li>
+            <li>SQLite para eventos y decisiones</li>
+            <li>Base preparada para crecer a PostgreSQL</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="column">
+        <div class="column-header">
+          <h2>4. Salida</h2>
+          <p>Comunicación operativa a voluntarios y ampliaciones de criticidad.</p>
+        </div>
+        <article class="card notify">
+          <p class="stack-label">Canal V1</p>
+          <h3>Telegram Bot API</h3>
+          <p>El servidor envía al grupo o chat operativo con mensajes cortos y accionables.</p>
+          <ul class="list">
+            <li>Simple de desplegar y mantener</li>
+            <li>Único canal en la v1</li>
+            <li>No garantiza romper el silencio del móvil</li>
+          </ul>
+        </article>
+        <article class="card future">
+          <p class="stack-label">Fase posterior</p>
+          <h3>Escalado y ACK</h3>
+          <p>La evolución correcta no es “más mensajes”, sino confirmación y escalado automático.</p>
+          <ul class="list">
+            <li>Botones o comandos de ACK</li>
+            <li>Llamada automática si nadie responde</li>
+            <li>SMS como respaldo</li>
+            <li>Escalado a Policía Local según protocolo</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="flow" aria-label="Flujo operativo">
+      <h2>Flujo operativo</h2>
+      <div class="flow-line">
+        <div class="step">
+          <strong>1. PAJ detecta</strong>
+          <span>Geovalla, movimiento u otra alerta disponible.</span>
+        </div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step">
+          <strong>2. Llega el email</strong>
+          <span>El buzón dedicado recibe el evento bruto.</span>
+        </div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step">
+          <strong>3. Python parsea</strong>
+          <span>Convierte el correo a evento normalizado.</span>
+        </div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step">
+          <strong>4. Reglas deciden</strong>
+          <span>Horario, tipo, dedupe y confirmación.</span>
+        </div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step">
+          <strong>5. Se registra</strong>
+          <span>Evento y decisión quedan en SQLite.</span>
+        </div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step">
+          <strong>6. Telegram avisa</strong>
+          <span>La guardia recibe un mensaje operacional.</span>
+        </div>
+      </div>
+
+      <div class="note">
+        <strong>Punto débil visible del stack</strong>
+        La v1 es válida para piloto, pero depende de dos elementos poco críticos por naturaleza: el email como entrada y Telegram como salida. La arquitectura está bien si se asume que la fase 2 debe incorporar medición de latencia, ACK y escalado por llamada o SMS.
+      </div>
+    </section>
+  </main>
+</body>
+</html>

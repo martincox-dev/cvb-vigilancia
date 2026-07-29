@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from .models import Device, EmailRule, PajAlertRule
+
+
+@dataclass(slots=True)
+class TimeWindow:
+    start: str
+    end: str
+
+
+@dataclass(slots=True)
+class NotifierConfig:
+    type: str
+    url: str | None = None
+    bot_token: str | None = None
+    chat_id: str | None = None
+    parse_mode: str | None = None
+    disable_notification: bool = False
+    timeout_seconds: int = 5
+
+
+@dataclass(slots=True)
+class PajApiConfig:
+    base_url: str
+    email_env: str
+    password_env: str
+    language: str = "en"
+    timezone: str = "Europe/Madrid"
+    poll_limit: int = 50
+    verify_tls: bool = True
+
+
+@dataclass(slots=True)
+class AppConfig:
+    timezone: str
+    active_window: TimeWindow
+    dedupe_minutes: int
+    movement_confirmation_window_minutes: int
+    movement_confirmation_count: int
+    devices: list[Device]
+    email_rules: list[EmailRule]
+    paj_alert_rules: list[PajAlertRule]
+    paj_api: PajApiConfig | None
+    notifiers: list[NotifierConfig]
+
+
+def load_config(path: str | Path) -> AppConfig:
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    devices = [Device(**device) for device in raw["devices"]]
+    rules = [EmailRule(**rule) for rule in raw["email_rules"]]
+    paj_rules = [PajAlertRule(**rule) for rule in raw.get("paj_alert_rules", [])]
+    notifiers = [NotifierConfig(**item) for item in raw["notifiers"]]
+    paj_api = PajApiConfig(**raw["paj_api"]) if raw.get("paj_api") else None
+    return AppConfig(
+        timezone=raw["timezone"],
+        active_window=TimeWindow(**raw["active_window"]),
+        dedupe_minutes=raw["dedupe_minutes"],
+        movement_confirmation_window_minutes=raw["movement_confirmation_window_minutes"],
+        movement_confirmation_count=raw["movement_confirmation_count"],
+        devices=devices,
+        email_rules=rules,
+        paj_alert_rules=paj_rules,
+        paj_api=paj_api,
+        notifiers=notifiers,
+    )
