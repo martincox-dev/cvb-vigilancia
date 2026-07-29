@@ -19,6 +19,7 @@ La guia de despliegue objetivo esta en [docs/bunny-deployment.md](/Users/martinc
 ## Ejecucion local
 
 1. Copia `config/system.example.json` como `config/system.json`.
+   Para Bunny, usa mejor `config/system.bunny.json.example` como base.
 2. Crea un bot con `@BotFather`, añade el bot al grupo operativo y localiza el `chat_id`.
 3. Crea un `.env` local a partir de `.env.example` o exporta las credenciales manualmente:
 
@@ -60,6 +61,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests
 - La decision actual para la v1 es usar `SQLite` en Bunny con una sola region y una sola instancia.
 - No guardes credenciales de PAJ ni claves de Bunny en archivos versionados.
 - `config/system.json` ya no se versiona. Es local a cada despliegue o entorno.
+- Para despliegue en Bunny, parte de [config/system.bunny.json.example](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/config/system.bunny.json.example).
 - Si haces polling programado, usa la idempotencia por `notification_id` ya implementada y no reproceses eventos.
 
 ## Despliegue con contenedor
