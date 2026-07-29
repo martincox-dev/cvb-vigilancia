@@ -9,6 +9,7 @@ PORT="${CVB_PORT:-8080}"
 CONFIG_TEMPLATE_PATH="${CVB_CONFIG_TEMPLATE_PATH:-/app/config/system.bunny.json.example}"
 
 mkdir -p "$(dirname "$DB_PATH")"
+export PYTHONPATH=/app/src
 
 if [ ! -f "$CONFIG_PATH" ] && [ -f "$CONFIG_TEMPLATE_PATH" ]; then
   mkdir -p "$(dirname "$CONFIG_PATH")"
@@ -17,14 +18,14 @@ fi
 
 sync_loop() {
   while true; do
-    PYTHONPATH=/app/src python3 -m cvb_vigilance.sync_paj --config "$CONFIG_PATH" --db "$DB_PATH" || true
+    python3 -m cvb_vigilance.sync_paj --config "$CONFIG_PATH" --db "$DB_PATH" || true
     sleep "$SYNC_INTERVAL"
   done
 }
 
 sync_loop &
 
-exec PYTHONPATH=/app/src python3 -m cvb_vigilance.server \
+exec python3 -m cvb_vigilance.server \
   --config "$CONFIG_PATH" \
   --db "$DB_PATH" \
   --host "$HOST" \
