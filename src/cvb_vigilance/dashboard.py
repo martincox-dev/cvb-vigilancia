@@ -85,6 +85,17 @@ def build_summary(config: AppConfig, storage: Storage, now: datetime | None = No
     }
 
 
+def recent_events(config: AppConfig, storage: Storage) -> dict:
+    """Últimos eventos con el nombre de dispositivo ACTUAL del config (no el histórico)."""
+    name_by_id = {device.device_id: device.name for device in config.devices}
+    events = storage.list_events(limit=config.dashboard.recent_events_limit)
+    for event in events:
+        current = name_by_id.get(event.get("device_id"))
+        if current:
+            event["device_name"] = current
+    return {"events": events}
+
+
 def build_devices(config: AppConfig, storage: Storage, now: datetime | None = None) -> dict:
     tz = ZoneInfo(config.timezone)
     now = now or _now(config)
@@ -97,20 +108,22 @@ def build_devices(config: AppConfig, storage: Storage, now: datetime | None = No
     for device in config.devices:
         event_row = events_by_id.pop(device.device_id, None)
         hb = heartbeats.get(device.device_id)
+        paj_id = str(device.paj_device_ids[0]) if device.paj_device_ids else None
         devices.append(_build_device_entry(
-            device.device_id, device.name, device.sensitive, event_row, hb, now, tz, dash))
+            device.device_id, device.name, device.sensitive, event_row, hb, now, tz, dash, paj_id))
 
     # Dispositivos vistos en eventos pero no declarados en config (p. ej. PAJ nuevos).
     for device_id, event_row in events_by_id.items():
         hb = heartbeats.get(device_id)
         devices.append(_build_device_entry(
-            device_id, event_row.get("device_name") or device_id, None, event_row, hb, now, tz, dash))
+            device_id, event_row.get("device_name") or device_id, None, event_row, hb, now, tz, dash,
+            device_id))
 
     devices.sort(key=_device_sort_key)
     return {"devices": devices}
 
 
-def _build_device_entry(device_id, name, sensitive, event_row, hb, now, tz, dash) -> dict:
+def _build_device_entry(device_id, name, sensitive, event_row, hb, now, tz, dash, paj_id=None) -> dict:
     # Liveness = heartbeat real de PAJ (último contacto GPS). Si no hay, cae a la
     # frescura del último evento (inferido).
     last_contact = _parse_dt(hb.get("last_contact_at"), tz) if hb else None
@@ -148,9 +161,12 @@ def _build_device_entry(device_id, name, sensitive, event_row, hb, now, tz, dash
         event_row.get("longitude") if event_row else None,
     )
 
+    source_device_id = (hb.get("source_device_id") if hb else None) or paj_id
+
     return {
         "device_id": device_id,
         "name": name,
+        "source_device_id": source_device_id,
         "sensitive": sensitive,
         "status": status,
         "status_source": status_source,
@@ -320,8 +336,12 @@ _DASHBOARD_HTML = """<!doctype html>
   .device.d-warning { border-left-color: var(--warn); }
   .device.d-online { border-left-color: var(--ok); }
   .device.d-sin_datos { border-left-color: var(--nodata); }
-  .device .top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .device .top { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
   .device .name { font-weight: 600; }
+  .device .dev-id {
+    font-size: .68rem; color: var(--muted); margin-top: .1rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em;
+  }
   .device .row { display: flex; justify-content: space-between; gap: .5rem; margin-top: .5rem;
                  font-size: .8rem; color: var(--muted); }
   .device .row span:last-child { color: var(--text); text-align: right; }
@@ -491,8 +511,11 @@ function renderDevices(devices) {
       : '<span class="no">—</span>';
     const src = d.status_source === "eventos"
       ? ' <span class="muted" title="Sin heartbeat; estado inferido por eventos">(inferido)</span>' : '';
+    const devId = d.source_device_id
+      ? '<div class="dev-id">ID ' + d.source_device_id + '</div>' : '';
     return '<div class="device d-' + d.status + '">' +
-      '<div class="top"><span class="name">' + d.name + '</span>' + statusPill(d.status) + '</div>' +
+      '<div class="top"><div class="name-wrap"><span class="name">' + d.name + '</span>' + devId + '</div>' +
+      statusPill(d.status) + '</div>' +
       '<div class="row"><span>Contacto</span><span>' + ago(d.minutes_since_last_seen) + src + '</span></div>' +
       '<div class="row"><span>Batería</span><span>' + bat + '</span></div>' +
       '<div class="row"><span>Último evento</span><span>' + evt + '</span></div>' +

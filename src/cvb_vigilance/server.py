@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 from .config import load_config
-from .dashboard import build_devices, build_summary, render_dashboard_html
+from .dashboard import build_devices, build_summary, recent_events, render_dashboard_html
 from .models import RawEmailEvent
 from .notifiers import build_notifiers
 from .paj_api import sync_latest_notifications
@@ -27,9 +27,8 @@ def create_handler(service: VigilanceService):
                 self._json_response(HTTPStatus.OK, {"status": "ok"})
                 return
             if path == "/events":
-                limit = service.config.dashboard.recent_events_limit
                 self._json_response(
-                    HTTPStatus.OK, {"events": service.storage.list_events(limit=limit)}
+                    HTTPStatus.OK, recent_events(service.config, service.storage)
                 )
                 return
             if path == "/dashboard/summary":

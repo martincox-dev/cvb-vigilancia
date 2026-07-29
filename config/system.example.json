@@ -10,8 +10,8 @@
   "devices": [
     {
       "device_id": "laser-azul",
-      "name": "Laser Azul",
-      "matchers": ["Laser Azul", "PAJ123"],
+      "name": "Socio 24",
+      "matchers": ["Laser Azul", "Socio 24", "PAJ123"],
       "paj_device_ids": [1011371075],
       "sensitive": true
     },
