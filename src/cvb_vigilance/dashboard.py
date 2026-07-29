@@ -229,7 +229,14 @@ _DASHBOARD_HTML = """<!doctype html>
     flex-wrap: wrap;
   }
   header h1 { font-size: 1.15rem; margin: 0; letter-spacing: .3px; }
-  header .meta { color: var(--muted); font-size: .8rem; }
+  header .meta { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+  .head-left { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+  .summary { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .summary .chip {
+    display: inline-flex; align-items: center; gap: .35rem; font-size: .72rem; font-weight: 600;
+    padding: .12rem .5rem; border-radius: 999px; background: var(--panel); border: 1px solid var(--border);
+  }
+  .summary .chip .dot { width: .5rem; height: .5rem; border-radius: 50%; display: inline-block; }
   main { padding: 1.25rem; max-width: 1100px; margin: 0 auto; }
   h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em;
        color: var(--muted); margin: 1.75rem 0 .75rem; }
@@ -268,7 +275,17 @@ _DASHBOARD_HTML = """<!doctype html>
   .device-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
   .device {
     background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: .9rem;
+    border-left: 3px solid var(--border);
   }
+  .device.d-riesgo {
+    border-left-color: var(--risk);
+    background: linear-gradient(90deg, rgba(244,63,94,.10), var(--panel) 40%);
+    box-shadow: 0 0 0 1px rgba(244,63,94,.25);
+  }
+  .device.d-offline { border-left-color: var(--bad); }
+  .device.d-warning { border-left-color: var(--warn); }
+  .device.d-online { border-left-color: var(--ok); }
+  .device.d-sin_datos { border-left-color: var(--nodata); }
   .device .top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
   .device .name { font-weight: 600; }
   .device .row { display: flex; justify-content: space-between; gap: .5rem; margin-top: .5rem;
@@ -288,7 +305,10 @@ _DASHBOARD_HTML = """<!doctype html>
 </head>
 <body>
 <header>
-  <h1>CVB Vigilancia <span class="muted" style="font-weight:400">· Club de Vela Benicàssim</span></h1>
+  <div class="head-left">
+    <h1>CVB Vigilancia <span class="muted" style="font-weight:400">· Club de Vela Benicàssim</span></h1>
+    <div id="device-summary" class="summary"></div>
+  </div>
   <div class="meta">
     <span id="clock">—</span> ·
     actualizado <span id="updated">nunca</span>
@@ -422,19 +442,41 @@ function renderHealth(h) {
 
 function renderDevices(devices) {
   const c = document.getElementById("devices");
+  renderDeviceSummary(devices);
   if (!devices.length) { c.innerHTML = '<div class="muted">Sin dispositivos.</div>'; return; }
   c.innerHTML = devices.map(function (d) {
     const pos = d.position
       ? '<a href="' + d.position.map_url + '" target="_blank" rel="noopener">ver mapa</a>'
       : '<span class="no">—</span>';
-    return '<div class="device">' +
+    return '<div class="device d-' + d.status + '">' +
       '<div class="top"><span class="name">' + d.name + '</span>' + statusPill(d.status) + '</div>' +
-      '<div class="row"><span>Última alerta</span><span>' + (d.last_alert_type || "—") + '</span></div>' +
+      '<div class="row"><span>Último evento</span><span>' + (d.last_alert_type || "—") + '</span></div>' +
       '<div class="row"><span>Visto</span><span>' + ago(d.minutes_since_last_seen) + '</span></div>' +
       '<div class="row"><span>Hora</span><span>' + fmtTime(d.last_seen_at) + '</span></div>' +
       '<div class="row"><span>Posición</span><span>' + pos + '</span></div>' +
       '</div>';
   }).join("");
+}
+
+function renderDeviceSummary(devices) {
+  const el = document.getElementById("device-summary");
+  if (!devices.length) { el.innerHTML = ""; return; }
+  const counts = {};
+  devices.forEach(function (d) { counts[d.status] = (counts[d.status] || 0) + 1; });
+  // Orden operativo: primero lo que exige atención.
+  const SHORT = { riesgo: "en riesgo", offline: "offline", warning: "sin señal",
+    sin_datos: "sin datos", online: "ok" };
+  const order = ["riesgo", "offline", "warning", "sin_datos", "online"];
+  const parts = order.filter(function (s) { return counts[s]; }).map(function (s) {
+    return '<span class="chip"><span class="dot" style="background:var(' +
+      statusColorVar(s) + ')"></span>' + counts[s] + ' ' + SHORT[s] + '</span>';
+  });
+  el.innerHTML = parts.join("");
+}
+
+function statusColorVar(status) {
+  return ({ riesgo: "--risk", offline: "--bad", warning: "--warn",
+    online: "--ok", sin_datos: "--nodata" })[status] || "--muted";
 }
 
 function renderEvents(events) {

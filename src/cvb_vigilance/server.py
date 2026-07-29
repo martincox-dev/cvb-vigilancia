@@ -5,6 +5,7 @@ import json
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
 
 from .config import load_config
 from .dashboard import build_devices, build_summary, render_dashboard_html
@@ -18,29 +19,30 @@ from .storage import Storage
 def create_handler(service: VigilanceService):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            if self.path == "/" or self.path == "/index.html":
+            path = urlparse(self.path).path
+            if path == "/" or path == "/index.html":
                 self._html_response(HTTPStatus.OK, render_dashboard_html(service.config))
                 return
-            if self.path == "/health":
+            if path == "/health":
                 self._json_response(HTTPStatus.OK, {"status": "ok"})
                 return
-            if self.path == "/events":
+            if path == "/events":
                 limit = service.config.dashboard.recent_events_limit
                 self._json_response(
                     HTTPStatus.OK, {"events": service.storage.list_events(limit=limit)}
                 )
                 return
-            if self.path == "/dashboard/summary":
+            if path == "/dashboard/summary":
                 self._json_response(
                     HTTPStatus.OK, build_summary(service.config, service.storage)
                 )
                 return
-            if self.path == "/dashboard/devices":
+            if path == "/dashboard/devices":
                 self._json_response(
                     HTTPStatus.OK, build_devices(service.config, service.storage)
                 )
                 return
-            if self.path == "/sync/paj":
+            if path == "/sync/paj":
                 try:
                     result = sync_latest_notifications(service, service.config)
                 except Exception as exc:  # noqa: BLE001
@@ -54,7 +56,7 @@ def create_handler(service: VigilanceService):
             self._json_response(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
         def do_POST(self) -> None:
-            if self.path != "/ingest/email":
+            if urlparse(self.path).path != "/ingest/email":
                 self._json_response(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 return
             content_length = int(self.headers.get("Content-Length", "0"))
