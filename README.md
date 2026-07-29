@@ -71,3 +71,4 @@ PYTHONPATH=src python3 -m unittest discover -s tests
 - La base por defecto se guarda en `/data/cvb-vigilancia/data.sqlite3`.
 - El proceso lanza la API y un bucle de sincronizacion PAJ cada `60` segundos por defecto.
 - La imagen puede publicarse automaticamente en GHCR mediante [publish-image.yml](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/.github/workflows/publish-image.yml).
+- Si `CVB_CONFIG_PATH` no existe, el entrypoint lo genera automaticamente desde `CVB_CONFIG_TEMPLATE_PATH`.

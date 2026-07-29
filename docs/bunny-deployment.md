@@ -52,6 +52,7 @@ No persistas secretos en el repo.
 - El entrypoint hace dos cosas:
   - arranca la API en el puerto `8080`
   - lanza un bucle de sincronizacion PAJ cada `CVB_SYNC_INTERVAL_SECONDS`
+  - si falta el fichero de config final, lo crea desde una plantilla
 
 ## Decision oficial para la v1
 
@@ -124,6 +125,7 @@ o a una etiqueta concreta de commit si prefieres despliegues mas controlados.
 - `CVB_SYNC_INTERVAL_SECONDS=60`
 - `CVB_HOST=0.0.0.0`
 - `CVB_PORT=8080`
+- `CVB_CONFIG_TEMPLATE_PATH=/app/config/system.bunny.json.example`
 
 ## Fichero de configuracion recomendado
 
