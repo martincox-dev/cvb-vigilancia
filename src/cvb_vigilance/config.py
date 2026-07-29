@@ -38,9 +38,13 @@ class PajApiConfig:
 
 @dataclass(slots=True)
 class DashboardConfig:
-    online_within_minutes: int = 60
-    warning_within_minutes: int = 360
+    # Umbrales sobre el heartbeat real de PAJ (último contacto GPS del dispositivo).
+    online_within_minutes: int = 90
+    warning_within_minutes: int = 720
+    # Ventana para marcar "riesgo" por una alerta crítica reciente (evento, no heartbeat).
+    risk_within_minutes: int = 60
     risk_alert_types: list[str] | None = None
+    low_battery_percent: int = 20
     recent_events_limit: int = 25
 
     def __post_init__(self) -> None:

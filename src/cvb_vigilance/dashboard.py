@@ -88,73 +88,107 @@ def build_summary(config: AppConfig, storage: Storage, now: datetime | None = No
 def build_devices(config: AppConfig, storage: Storage, now: datetime | None = None) -> dict:
     tz = ZoneInfo(config.timezone)
     now = now or _now(config)
-    online_max = config.dashboard.online_within_minutes
-    warning_max = config.dashboard.warning_within_minutes
-    risk_types = set(config.dashboard.risk_alert_types or [])
+    dash = config.dashboard
 
-    latest_by_id = {row["device_id"]: row for row in storage.latest_status_per_device()}
+    events_by_id = {row["device_id"]: row for row in storage.latest_status_per_device()}
+    heartbeats = storage.heartbeats_by_device()
 
     devices: list[dict] = []
     for device in config.devices:
-        row = latest_by_id.pop(device.device_id, None)
-        devices.append(_build_device_entry(device.device_id, device.name, device.sensitive,
-                                            row, now, tz, online_max, warning_max, risk_types))
+        event_row = events_by_id.pop(device.device_id, None)
+        hb = heartbeats.get(device.device_id)
+        devices.append(_build_device_entry(
+            device.device_id, device.name, device.sensitive, event_row, hb, now, tz, dash))
 
     # Dispositivos vistos en eventos pero no declarados en config (p. ej. PAJ nuevos).
-    for device_id, row in latest_by_id.items():
-        devices.append(_build_device_entry(device_id, row.get("device_name") or device_id, None,
-                                            row, now, tz, online_max, warning_max, risk_types))
+    for device_id, event_row in events_by_id.items():
+        hb = heartbeats.get(device_id)
+        devices.append(_build_device_entry(
+            device_id, event_row.get("device_name") or device_id, None, event_row, hb, now, tz, dash))
 
     devices.sort(key=_device_sort_key)
     return {"devices": devices}
 
 
-def _build_device_entry(device_id, name, sensitive, row, now, tz,
-                        online_max, warning_max, risk_types) -> dict:
-    last_seen = _parse_dt(row.get("occurred_at"), tz) if row else None
-    age_minutes = _minutes_since(last_seen, now)
-    last_alert = row.get("alert_type") if row else None
-    severity = row.get("severity") if row else None
+def _build_device_entry(device_id, name, sensitive, event_row, hb, now, tz, dash) -> dict:
+    # Liveness = heartbeat real de PAJ (último contacto GPS). Si no hay, cae a la
+    # frescura del último evento (inferido).
+    last_contact = _parse_dt(hb.get("last_contact_at"), tz) if hb else None
+    last_event_at = _parse_dt(event_row.get("occurred_at"), tz) if event_row else None
+    liveness_at = last_contact or last_event_at
+    liveness_age = _minutes_since(liveness_at, now)
+    event_age = _minutes_since(last_event_at, now)
 
-    status = _classify_status(age_minutes, last_alert, severity, online_max, warning_max, risk_types)
+    last_alert = event_row.get("alert_type") if event_row else None
+    severity = event_row.get("severity") if event_row else None
+    risk_types = set(dash.risk_alert_types or [])
 
-    position = None
-    if row and row.get("latitude") is not None and row.get("longitude") is not None:
-        lat = row["latitude"]
-        lon = row["longitude"]
-        position = {
-            "latitude": lat,
-            "longitude": lon,
-            "map_url": f"https://maps.google.com/?q={lat},{lon}",
-        }
+    status = _classify_status(
+        liveness_age, event_age, last_alert, severity,
+        dash.online_within_minutes, dash.warning_within_minutes,
+        dash.risk_within_minutes, risk_types,
+    )
+
+    if last_contact is not None:
+        status_source = "heartbeat"
+    elif last_event_at is not None:
+        status_source = "eventos"
+    else:
+        status_source = "sin_datos"
+
+    battery = hb.get("battery_level") if hb else None
+    low_battery = battery is not None and battery <= dash.low_battery_percent
+
+    # Posición: prioriza el heartbeat (más actual) y cae al último evento.
+    position = _position(
+        hb.get("latitude") if hb else None,
+        hb.get("longitude") if hb else None,
+    ) or _position(
+        event_row.get("latitude") if event_row else None,
+        event_row.get("longitude") if event_row else None,
+    )
 
     return {
         "device_id": device_id,
         "name": name,
         "sensitive": sensitive,
         "status": status,
-        # De momento el estado es siempre inferido a partir de eventos/posición.
-        # Cuando PAJ exponga heartbeat real (sdevice/car), pasar a "real".
-        "status_source": "inferido",
+        "status_source": status_source,
         "last_event": last_alert,
         "last_alert_type": last_alert,
-        "last_seen_at": last_seen.isoformat() if last_seen else None,
-        "minutes_since_last_seen": round(age_minutes, 1) if age_minutes is not None else None,
+        "last_alert_at": last_event_at.isoformat() if last_event_at else None,
+        "last_contact_at": last_contact.isoformat() if last_contact else None,
+        # last_seen_at = señal de vida usada para el estado (heartbeat o, si no, evento).
+        "last_seen_at": liveness_at.isoformat() if liveness_at else None,
+        "minutes_since_last_seen": round(liveness_age, 1) if liveness_age is not None else None,
+        "battery_level": battery,
+        "low_battery": low_battery,
         "position": position,
     }
 
 
-def _classify_status(age_minutes, last_alert, severity, online_max, warning_max, risk_types) -> str:
-    if age_minutes is None:
-        return STATUS_NO_DATA
-    # "Riesgo" pesa sobre la frescura: una alerta crítica reciente manda.
-    if age_minutes <= warning_max and (
+def _position(lat, lon) -> dict | None:
+    if lat is None or lon is None:
+        return None
+    return {
+        "latitude": lat,
+        "longitude": lon,
+        "map_url": f"https://maps.google.com/?q={lat},{lon}",
+    }
+
+
+def _classify_status(liveness_age, event_age, last_alert, severity,
+                     online_max, warning_max, risk_within, risk_types) -> str:
+    # "Riesgo" es un overlay: una alerta crítica reciente manda sobre la liveness.
+    if event_age is not None and event_age <= risk_within and (
         (last_alert in risk_types) or (severity == "high")
     ):
         return STATUS_RISK
-    if age_minutes <= online_max:
+    if liveness_age is None:
+        return STATUS_NO_DATA
+    if liveness_age <= online_max:
         return STATUS_ONLINE
-    if age_minutes <= warning_max:
+    if liveness_age <= warning_max:
         return STATUS_WARNING
     return STATUS_OFFLINE
 
@@ -296,6 +330,7 @@ _DASHBOARD_HTML = """<!doctype html>
   .muted { color: var(--muted); }
   .yes { color: var(--ok); font-weight: 600; }
   .no { color: var(--muted); }
+  .bat-low { color: var(--bad); font-weight: 600; }
   .banner-error {
     background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.4);
     color: #fecaca; padding: .6rem .8rem; border-radius: 8px; font-size: .82rem; margin-top: .75rem;
@@ -369,7 +404,7 @@ function ago(min) {
   if (h < 24) return "hace " + h + " h";
   return "hace " + Math.floor(h / 24) + " d";
 }
-const STATUS_LABEL = { online: "Online", warning: "Sin datos recientes",
+const STATUS_LABEL = { online: "Online", warning: "Sin contacto reciente",
   offline: "Offline", riesgo: "Riesgo", sin_datos: "Sin datos" };
 function statusPill(status) {
   const label = STATUS_LABEL[status] || status;
@@ -448,11 +483,19 @@ function renderDevices(devices) {
     const pos = d.position
       ? '<a href="' + d.position.map_url + '" target="_blank" rel="noopener">ver mapa</a>'
       : '<span class="no">—</span>';
+    const bat = (d.battery_level == null)
+      ? '<span class="no">—</span>'
+      : '<span class="' + (d.low_battery ? "bat-low" : "") + '">' + d.battery_level + '%</span>';
+    const evt = d.last_alert_type
+      ? d.last_alert_type + ' <span class="muted">· ' + fmtTime(d.last_alert_at) + '</span>'
+      : '<span class="no">—</span>';
+    const src = d.status_source === "eventos"
+      ? ' <span class="muted" title="Sin heartbeat; estado inferido por eventos">(inferido)</span>' : '';
     return '<div class="device d-' + d.status + '">' +
       '<div class="top"><span class="name">' + d.name + '</span>' + statusPill(d.status) + '</div>' +
-      '<div class="row"><span>Último evento</span><span>' + (d.last_alert_type || "—") + '</span></div>' +
-      '<div class="row"><span>Visto</span><span>' + ago(d.minutes_since_last_seen) + '</span></div>' +
-      '<div class="row"><span>Hora</span><span>' + fmtTime(d.last_seen_at) + '</span></div>' +
+      '<div class="row"><span>Contacto</span><span>' + ago(d.minutes_since_last_seen) + src + '</span></div>' +
+      '<div class="row"><span>Batería</span><span>' + bat + '</span></div>' +
+      '<div class="row"><span>Último evento</span><span>' + evt + '</span></div>' +
       '<div class="row"><span>Posición</span><span>' + pos + '</span></div>' +
       '</div>';
   }).join("");
@@ -464,7 +507,7 @@ function renderDeviceSummary(devices) {
   const counts = {};
   devices.forEach(function (d) { counts[d.status] = (counts[d.status] || 0) + 1; });
   // Orden operativo: primero lo que exige atención.
-  const SHORT = { riesgo: "en riesgo", offline: "offline", warning: "sin señal",
+  const SHORT = { riesgo: "en riesgo", offline: "offline", warning: "sin contacto",
     sin_datos: "sin datos", online: "ok" };
   const order = ["riesgo", "offline", "warning", "sin_datos", "online"];
   const parts = order.filter(function (s) { return counts[s]; }).map(function (s) {

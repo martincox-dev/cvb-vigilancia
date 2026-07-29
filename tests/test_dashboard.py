@@ -41,34 +41,69 @@ class DashboardTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp_db.close()
 
-    def test_device_status_classification(self) -> None:
-        # Riesgo: alerta crítica reciente.
+    def _heartbeat(self, device_id, minutes_ago, battery=100, source_id="1011371075"):
+        self.storage.upsert_heartbeat(
+            device_id=device_id,
+            source_device_id=source_id,
+            last_contact_at=self.now - timedelta(minutes=minutes_ago),
+            battery_level=battery,
+            latitude=40.0,
+            longitude=0.0,
+            speed=0,
+        )
+
+    def _devices(self):
+        return {d["device_id"]: d for d in build_devices(self.config, self.storage, self.now)["devices"]}
+
+    def test_online_from_fresh_heartbeat(self) -> None:
+        # Heartbeat reciente => online, aunque el último evento sea antiguo.
+        self.service.process_parsed_event(
+            _event("laser-azul", "Laser Azul", "geofence_enter", "low",
+                   self.now - timedelta(days=2), None, "1")
+        )
+        self._heartbeat("laser-azul", minutes_ago=10, battery=95)
+        d = self._devices()["laser-azul"]
+        self.assertEqual(d["status"], "online")
+        self.assertEqual(d["status_source"], "heartbeat")
+        self.assertEqual(d["battery_level"], 95)
+        self.assertFalse(d["low_battery"])
+
+    def test_warning_when_heartbeat_stale(self) -> None:
+        self._heartbeat("laser-azul", minutes_ago=180)  # 3 h < 12 h
+        self.assertEqual(self._devices()["laser-azul"]["status"], "warning")
+
+    def test_offline_when_heartbeat_very_stale(self) -> None:
+        self._heartbeat("laser-azul", minutes_ago=15 * 60)  # 15 h > 12 h
+        self.assertEqual(self._devices()["laser-azul"]["status"], "offline")
+
+    def test_low_battery_flag(self) -> None:
+        self._heartbeat("laser-azul", minutes_ago=5, battery=12)
+        d = self._devices()["laser-azul"]
+        self.assertTrue(d["low_battery"])
+
+    def test_risk_overlay_beats_liveness(self) -> None:
+        # Alerta crítica reciente => riesgo, aunque el heartbeat esté fresco.
         self.service.process_parsed_event(
             _event("laser-azul", "Laser Azul", "geofence_exit", "high",
-                   self.now - timedelta(minutes=5), Position(40.0, 0.0), "1")
+                   self.now - timedelta(minutes=5), Position(40.0, 0.0), "9")
         )
-        # Warning: visto hace 3 h (fuera de online, dentro de warning).
-        self.service.process_parsed_event(
-            _event("optimist-01", "Optimist 01", "movement", "medium",
-                   self.now - timedelta(hours=3), None, "2")
-        )
-        devices = {d["device_id"]: d for d in build_devices(self.config, self.storage, self.now)["devices"]}
-        self.assertEqual(devices["laser-azul"]["status"], "riesgo")
-        self.assertIsNotNone(devices["laser-azul"]["position"])
-        self.assertEqual(devices["optimist-01"]["status"], "warning")
+        self._heartbeat("laser-azul", minutes_ago=1)
+        self.assertEqual(self._devices()["laser-azul"]["status"], "riesgo")
 
-    def test_device_no_data_when_no_events(self) -> None:
-        devices = {d["device_id"]: d for d in build_devices(self.config, self.storage, self.now)["devices"]}
-        self.assertEqual(devices["laser-azul"]["status"], "sin_datos")
-        self.assertIsNone(devices["laser-azul"]["last_seen_at"])
+    def test_no_data_without_heartbeat_or_events(self) -> None:
+        d = self._devices()["laser-azul"]
+        self.assertEqual(d["status"], "sin_datos")
+        self.assertEqual(d["status_source"], "sin_datos")
 
-    def test_offline_when_stale(self) -> None:
+    def test_fallback_to_events_without_heartbeat(self) -> None:
+        # Sin heartbeat pero con evento reciente => estado inferido por eventos.
         self.service.process_parsed_event(
-            _event("laser-azul", "Laser Azul", "low_battery", "low",
-                   self.now - timedelta(hours=12), None, "9")
+            _event("laser-azul", "Laser Azul", "geofence_enter", "low",
+                   self.now - timedelta(minutes=30), None, "5")
         )
-        devices = {d["device_id"]: d for d in build_devices(self.config, self.storage, self.now)["devices"]}
-        self.assertEqual(devices["laser-azul"]["status"], "offline")
+        d = self._devices()["laser-azul"]
+        self.assertEqual(d["status"], "online")
+        self.assertEqual(d["status_source"], "eventos")
 
     def test_summary_counts_and_sync(self) -> None:
         midday = self.now.replace(hour=13, minute=0)

@@ -87,6 +87,39 @@ class PajApiClient:
         items = raw.get("success", [])
         return [self._to_notification(item) for item in items]
 
+    def fetch_last_point(self, token: str, device_source_id: int) -> dict | None:
+        """Último punto GPS del dispositivo: heartbeat real (contacto, batería, posición)."""
+        path = f"/api/v1/trackerdata/{device_source_id}/last_points"
+        url = f"{urllib.parse.urljoin(self.config.base_url, path)}?{urllib.parse.urlencode({'lastPoints': '1'})}"
+        request = urllib.request.Request(
+            url,
+            headers={
+                "accept": "application/json",
+                "Authorization": f"Bearer {token}",
+                "User-Agent": "curl/8.7.1",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(request, context=self._ssl_context, timeout=20) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(
+                f"PAJ last_points fetch failed with HTTP {exc.code}: {detail or exc.reason}"
+            ) from exc
+        items = raw.get("success", [])
+        if not items:
+            return None
+        point = items[0]
+        return {
+            "dateunix": int(point["dateunix"]) if point.get("dateunix") is not None else None,
+            "battery_level": point.get("battery_level"),
+            "latitude": float(point["lat"]) if point.get("lat") is not None else None,
+            "longitude": float(point["lng"]) if point.get("lng") is not None else None,
+            "speed": point.get("speed"),
+        }
+
     def _to_notification(self, item: dict) -> RawPajNotification:
         occurred_at = datetime.fromtimestamp(
             int(item["dateunix"]),
@@ -118,6 +151,11 @@ def sync_latest_notifications(service, config: AppConfig) -> list[dict]:
         notifications = client.fetch_notifications(token, limit=config.paj_api.poll_limit)
         for notification in sorted(notifications, key=lambda item: item.notification_id):
             results.append(service.process_raw_paj_notification(notification))
+        try:
+            refresh_device_heartbeats(service, config, client, token)
+        except Exception:  # noqa: BLE001
+            # Heartbeat es best-effort: su fallo no invalida el sync de notificaciones.
+            pass
     except Exception as exc:  # noqa: BLE001
         service.storage.record_sync_run(
             source="paj_api",
@@ -136,3 +174,28 @@ def sync_latest_notifications(service, config: AppConfig) -> list[dict]:
         finished_at=datetime.now(ZoneInfo(config.timezone)),
     )
     return results
+
+
+def refresh_device_heartbeats(service, config: AppConfig, client: PajApiClient, token: str) -> None:
+    """Consulta el último punto GPS de cada dispositivo y guarda su heartbeat real."""
+    tz = ZoneInfo(config.timezone)
+    for device in config.devices:
+        for paj_id in device.paj_device_ids or []:
+            point = client.fetch_last_point(token, paj_id)
+            if point is None:
+                continue
+            last_contact = (
+                datetime.fromtimestamp(point["dateunix"], tz=tz)
+                if point.get("dateunix")
+                else None
+            )
+            service.storage.upsert_heartbeat(
+                device_id=device.device_id,
+                source_device_id=str(paj_id),
+                last_contact_at=last_contact,
+                battery_level=point.get("battery_level"),
+                latitude=point.get("latitude"),
+                longitude=point.get("longitude"),
+                speed=point.get("speed"),
+            )
+            break  # primer paj_device_id con datos

@@ -59,6 +59,17 @@ class Storage:
                     finished_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS device_heartbeats (
+                    device_id TEXT PRIMARY KEY,
+                    source_device_id TEXT,
+                    last_contact_at TEXT,
+                    battery_level INTEGER,
+                    latitude REAL,
+                    longitude REAL,
+                    speed REAL,
+                    updated_at TEXT NOT NULL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_events_lookup
                     ON events(device_id, alert_type, occurred_at);
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_events_source_event
@@ -258,6 +269,50 @@ class Storage:
                 """
             ).fetchall()
             return [dict(row) for row in rows]
+
+    def upsert_heartbeat(
+        self,
+        *,
+        device_id: str,
+        source_device_id: str | None,
+        last_contact_at: datetime | None,
+        battery_level: int | None,
+        latitude: float | None,
+        longitude: float | None,
+        speed: float | None,
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO device_heartbeats (
+                    device_id, source_device_id, last_contact_at, battery_level,
+                    latitude, longitude, speed, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(device_id) DO UPDATE SET
+                    source_device_id = excluded.source_device_id,
+                    last_contact_at = excluded.last_contact_at,
+                    battery_level = excluded.battery_level,
+                    latitude = excluded.latitude,
+                    longitude = excluded.longitude,
+                    speed = excluded.speed,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    device_id,
+                    source_device_id,
+                    last_contact_at.isoformat() if last_contact_at else None,
+                    battery_level,
+                    latitude,
+                    longitude,
+                    speed,
+                    datetime.now(UTC).isoformat(),
+                ),
+            )
+
+    def heartbeats_by_device(self) -> dict[str, dict]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM device_heartbeats").fetchall()
+            return {row["device_id"]: dict(row) for row in rows}
 
     def event_counts_since(self, since: datetime) -> dict:
         with self._connect() as conn:
