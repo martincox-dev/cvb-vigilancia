@@ -48,6 +48,7 @@ No persistas secretos en el repo.
 
 - La imagen usa [Dockerfile](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/Dockerfile).
 - El entrypoint es [scripts/entrypoint.sh](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/scripts/entrypoint.sh).
+- El workflow [publish-image.yml](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/.github/workflows/publish-image.yml) publica la imagen a `ghcr.io/martincox-dev/cvb-vigilancia`.
 - El entrypoint hace dos cosas:
   - arranca la API en el puerto `8080`
   - lanza un bucle de sincronizacion PAJ cada `CVB_SYNC_INTERVAL_SECONDS`
@@ -106,6 +107,15 @@ Para un sistema de vigilancia conviene separar completamente:
 9. Ejecutar una primera sincronizacion manual de PAJ.
 10. Verificar que Telegram recibe alertas reales.
 11. Activar polling programado o dejar el bucle interno activo.
+
+## Siguiente paso practico
+
+Antes de crear la app en Bunny, deja que GitHub Actions publique al menos una imagen en GHCR.
+Con eso, el contenedor de Bunny puede apuntar a:
+
+- `ghcr.io/martincox-dev/cvb-vigilancia:latest`
+
+o a una etiqueta concreta de commit si prefieres despliegues mas controlados.
 
 ## Valores recomendados para Bunny v1
 
