@@ -49,10 +49,22 @@ class Storage:
                     FOREIGN KEY(event_id) REFERENCES events(id)
                 );
 
+                CREATE TABLE IF NOT EXISTS sync_runs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    processed_count INTEGER NOT NULL DEFAULT 0,
+                    error_detail TEXT,
+                    started_at TEXT NOT NULL,
+                    finished_at TEXT NOT NULL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_events_lookup
                     ON events(device_id, alert_type, occurred_at);
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_events_source_event
                     ON events(source, source_event_id);
+                CREATE INDEX IF NOT EXISTS idx_sync_runs_finished
+                    ON sync_runs(finished_at);
                 """
             )
             columns = {
@@ -166,7 +178,18 @@ class Storage:
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT e.id, e.device_name, e.alert_type, e.occurred_at, d.status, d.reason
+                SELECT
+                    e.id,
+                    e.device_id,
+                    e.device_name,
+                    e.alert_type,
+                    e.severity,
+                    e.occurred_at,
+                    e.latitude,
+                    e.longitude,
+                    d.status,
+                    d.reason,
+                    d.should_notify AS notified
                 FROM events e
                 LEFT JOIN decisions d ON d.event_id = e.id
                 ORDER BY e.id DESC
@@ -175,3 +198,84 @@ class Storage:
                 (limit,),
             ).fetchall()
             return [dict(row) for row in rows]
+
+    def record_sync_run(
+        self,
+        *,
+        source: str,
+        status: str,
+        processed_count: int,
+        started_at: datetime,
+        finished_at: datetime,
+        error_detail: str | None = None,
+    ) -> int:
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO sync_runs (
+                    source, status, processed_count, error_detail, started_at, finished_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    source,
+                    status,
+                    int(processed_count),
+                    error_detail,
+                    started_at.isoformat(),
+                    finished_at.isoformat(),
+                ),
+            )
+            return int(cur.lastrowid)
+
+    def last_sync_run(self, status: str | None = None) -> dict | None:
+        query = "SELECT * FROM sync_runs"
+        params: tuple = ()
+        if status is not None:
+            query += " WHERE status = ?"
+            params = (status,)
+        query += " ORDER BY id DESC LIMIT 1"
+        with self._connect() as conn:
+            row = conn.execute(query, params).fetchone()
+            return dict(row) if row else None
+
+    def latest_status_per_device(self) -> list[dict]:
+        """Return the most recent stored event for each known device_id."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT e.device_id, e.device_name, e.alert_type, e.severity,
+                       e.occurred_at, e.received_at, e.latitude, e.longitude
+                FROM events e
+                JOIN (
+                    SELECT device_id, MAX(occurred_at) AS max_occurred
+                    FROM events
+                    WHERE device_id IS NOT NULL
+                    GROUP BY device_id
+                ) last
+                  ON last.device_id = e.device_id
+                 AND last.max_occurred = e.occurred_at
+                GROUP BY e.device_id
+                """
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def event_counts_since(self, since: datetime) -> dict:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    COALESCE(SUM(CASE WHEN d.status = 'alerted' THEN 1 ELSE 0 END), 0) AS alerted,
+                    COALESCE(SUM(CASE WHEN d.reason = 'outside_active_window' THEN 1 ELSE 0 END), 0)
+                        AS ignored_schedule,
+                    COALESCE(SUM(CASE WHEN d.reason = 'deduplicated' THEN 1 ELSE 0 END), 0)
+                        AS duplicated,
+                    COALESCE(SUM(CASE WHEN d.status = 'ignored' THEN 1 ELSE 0 END), 0) AS ignored_total,
+                    COALESCE(SUM(CASE WHEN d.status = 'pending' THEN 1 ELSE 0 END), 0) AS pending
+                FROM events e
+                LEFT JOIN decisions d ON d.event_id = e.id
+                WHERE e.occurred_at >= ?
+                """,
+                (since.isoformat(),),
+            ).fetchone()
+            return dict(row) if row else {}

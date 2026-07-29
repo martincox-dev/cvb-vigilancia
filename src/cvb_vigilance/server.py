@@ -7,6 +7,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .config import load_config
+from .dashboard import build_devices, build_summary, render_dashboard_html
 from .models import RawEmailEvent
 from .notifiers import build_notifiers
 from .paj_api import sync_latest_notifications
@@ -17,11 +18,27 @@ from .storage import Storage
 def create_handler(service: VigilanceService):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
+            if self.path == "/" or self.path == "/index.html":
+                self._html_response(HTTPStatus.OK, render_dashboard_html(service.config))
+                return
             if self.path == "/health":
                 self._json_response(HTTPStatus.OK, {"status": "ok"})
                 return
             if self.path == "/events":
-                self._json_response(HTTPStatus.OK, {"events": service.storage.list_events()})
+                limit = service.config.dashboard.recent_events_limit
+                self._json_response(
+                    HTTPStatus.OK, {"events": service.storage.list_events(limit=limit)}
+                )
+                return
+            if self.path == "/dashboard/summary":
+                self._json_response(
+                    HTTPStatus.OK, build_summary(service.config, service.storage)
+                )
+                return
+            if self.path == "/dashboard/devices":
+                self._json_response(
+                    HTTPStatus.OK, build_devices(service.config, service.storage)
+                )
                 return
             if self.path == "/sync/paj":
                 try:
@@ -66,6 +83,14 @@ def create_handler(service: VigilanceService):
             encoded = json.dumps(payload).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
+        def _html_response(self, status: HTTPStatus, html: str) -> None:
+            encoded = html.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(encoded)))
             self.end_headers()
             self.wfile.write(encoded)

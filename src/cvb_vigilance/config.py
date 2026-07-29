@@ -37,6 +37,18 @@ class PajApiConfig:
 
 
 @dataclass(slots=True)
+class DashboardConfig:
+    online_within_minutes: int = 60
+    warning_within_minutes: int = 360
+    risk_alert_types: list[str] | None = None
+    recent_events_limit: int = 25
+
+    def __post_init__(self) -> None:
+        if self.risk_alert_types is None:
+            self.risk_alert_types = ["geofence_exit", "tamper", "sos"]
+
+
+@dataclass(slots=True)
 class AppConfig:
     timezone: str
     active_window: TimeWindow
@@ -48,6 +60,7 @@ class AppConfig:
     paj_alert_rules: list[PajAlertRule]
     paj_api: PajApiConfig | None
     notifiers: list[NotifierConfig]
+    dashboard: DashboardConfig
 
 
 def load_config(path: str | Path) -> AppConfig:
@@ -57,6 +70,7 @@ def load_config(path: str | Path) -> AppConfig:
     paj_rules = [PajAlertRule(**rule) for rule in raw.get("paj_alert_rules", [])]
     notifiers = [NotifierConfig(**item) for item in raw["notifiers"]]
     paj_api = PajApiConfig(**raw["paj_api"]) if raw.get("paj_api") else None
+    dashboard = DashboardConfig(**raw.get("dashboard", {}))
     return AppConfig(
         timezone=raw["timezone"],
         active_window=TimeWindow(**raw["active_window"]),
@@ -68,6 +82,7 @@ def load_config(path: str | Path) -> AppConfig:
         paj_alert_rules=paj_rules,
         paj_api=paj_api,
         notifiers=notifiers,
+        dashboard=dashboard,
     )
 
 

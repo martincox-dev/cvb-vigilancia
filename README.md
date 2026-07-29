@@ -43,6 +43,31 @@ PYTHONPATH=src python3 -m cvb_vigilance.server --config config/system.json --db 
 PYTHONPATH=src python3 -m cvb_vigilance.sync_paj --config config/system.json --db data.sqlite3
 ```
 
+## Panel web (dashboard)
+
+La v1 incluye un panel de solo lectura servido por la propia app, sin framework externo.
+
+- `GET /` — portada HTML con estado global, dispositivos y ultimos eventos. Se autorefresca cada 30 s.
+- `GET /health` — comprobacion simple para el contenedor (`{"status":"ok"}`).
+- `GET /events` — ultimos eventos en JSON.
+- `GET /dashboard/summary` — estado del sistema (API, ultima sync PAJ, ultimo error, Telegram) y salud del dia (eventos, alertados, ignorados por horario, duplicados).
+- `GET /dashboard/devices` — estado por dispositivo con `online`, `warning`, `offline`, `riesgo` o `sin_datos`.
+
+El estado de dispositivo es **inferido** a partir de la frescura del ultimo evento y posicion (`status_source: "inferido"`). Umbrales configurables en `config/system.json` bajo `dashboard`:
+
+```json
+"dashboard": {
+  "online_within_minutes": 60,
+  "warning_within_minutes": 360,
+  "risk_alert_types": ["geofence_exit", "tamper", "sos"],
+  "recent_events_limit": 25
+}
+```
+
+Si se omite el bloque `dashboard`, se usan esos valores por defecto. Cuando PAJ exponga heartbeat real de dispositivo (`sdevice/car` o equivalente), ese estado sustituira al inferido.
+
+Una vez desplegado, el panel quedaria accesible en `https://vigilancia.cvbenicasim.com`.
+
 ## Tests
 
 ```bash

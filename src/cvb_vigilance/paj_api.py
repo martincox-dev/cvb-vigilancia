@@ -110,10 +110,29 @@ class PajApiClient:
 def sync_latest_notifications(service, config: AppConfig) -> list[dict]:
     if not config.paj_api:
         raise RuntimeError("PAJ API config is missing")
-    client = PajApiClient(config.paj_api)
-    token = client.login()
-    notifications = client.fetch_notifications(token, limit=config.paj_api.poll_limit)
+    started_at = datetime.now(ZoneInfo(config.timezone))
     results: list[dict] = []
-    for notification in sorted(notifications, key=lambda item: item.notification_id):
-        results.append(service.process_raw_paj_notification(notification))
+    try:
+        client = PajApiClient(config.paj_api)
+        token = client.login()
+        notifications = client.fetch_notifications(token, limit=config.paj_api.poll_limit)
+        for notification in sorted(notifications, key=lambda item: item.notification_id):
+            results.append(service.process_raw_paj_notification(notification))
+    except Exception as exc:  # noqa: BLE001
+        service.storage.record_sync_run(
+            source="paj_api",
+            status="error",
+            processed_count=len(results),
+            started_at=started_at,
+            finished_at=datetime.now(ZoneInfo(config.timezone)),
+            error_detail=str(exc),
+        )
+        raise
+    service.storage.record_sync_run(
+        source="paj_api",
+        status="ok",
+        processed_count=len(results),
+        started_at=started_at,
+        finished_at=datetime.now(ZoneInfo(config.timezone)),
+    )
     return results
