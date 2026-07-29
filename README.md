@@ -20,11 +20,13 @@ La guia de despliegue objetivo esta en [docs/bunny-deployment.md](/Users/martinc
 
 1. Copia `config/system.example.json` como `config/system.json`.
 2. Crea un bot con `@BotFather`, añade el bot al grupo operativo y localiza el `chat_id`.
-3. Exporta las credenciales de PAJ como variables de entorno:
+3. Crea un `.env` local a partir de `.env.example` o exporta las credenciales manualmente:
 
 ```bash
 export PAJ_API_EMAIL='tu-email'
 export PAJ_API_PASSWORD='tu-password'
+export TELEGRAM_BOT_TOKEN='tu-bot-token'
+export TELEGRAM_CHAT_ID='tu-chat-id'
 ```
 
 4. Ajusta dispositivos, reglas y notificador.
@@ -57,4 +59,12 @@ PYTHONPATH=src python3 -m unittest discover -s tests
 - La fuente principal ya no es Gmail sino la API oficial de PAJ.
 - La decision actual para la v1 es usar `SQLite` en Bunny con una sola region y una sola instancia.
 - No guardes credenciales de PAJ ni claves de Bunny en archivos versionados.
+- `config/system.json` ya no se versiona. Es local a cada despliegue o entorno.
 - Si haces polling programado, usa la idempotencia por `notification_id` ya implementada y no reproceses eventos.
+
+## Despliegue con contenedor
+
+- El proyecto incluye [Dockerfile](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/Dockerfile).
+- El arranque para Bunny esta en [scripts/entrypoint.sh](/Users/martincox/Documents/IMK%20Web%20varios/CVB%20Vigilancia/scripts/entrypoint.sh).
+- La base por defecto se guarda en `/data/cvb-vigilancia/data.sqlite3`.
+- El proceso lanza la API y un bucle de sincronizacion PAJ cada `60` segundos por defecto.
