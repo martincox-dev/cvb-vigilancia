@@ -39,8 +39,11 @@ class PajApiConfig:
 @dataclass(slots=True)
 class DashboardConfig:
     # Umbrales sobre el heartbeat real de PAJ (último contacto GPS del dispositivo).
-    online_within_minutes: int = 90
-    warning_within_minutes: int = 720
+    # El tracker duerme muchas horas cuando el barco está quieto (huecos de 11h+ observados),
+    # así que "online" es holgado. Un problema real (corte de batería/tamper) llega como
+    # alerta propia de PAJ, no como silencio, por lo que no dependemos del umbral para eso.
+    online_within_minutes: int = 1440  # 24 h
+    warning_within_minutes: int = 4320  # 72 h
     # Ventana para marcar "riesgo" por una alerta crítica reciente (evento, no heartbeat).
     risk_within_minutes: int = 60
     risk_alert_types: list[str] | None = None

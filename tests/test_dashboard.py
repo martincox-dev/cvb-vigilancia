@@ -68,12 +68,17 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(d["battery_level"], 95)
         self.assertFalse(d["low_battery"])
 
+    def test_online_through_normal_sleep(self) -> None:
+        # El tracker duerme horas; 11 h de silencio sigue siendo "online".
+        self._heartbeat("laser-azul", minutes_ago=11 * 60)
+        self.assertEqual(self._devices()["laser-azul"]["status"], "online")
+
     def test_warning_when_heartbeat_stale(self) -> None:
-        self._heartbeat("laser-azul", minutes_ago=180)  # 3 h < 12 h
+        self._heartbeat("laser-azul", minutes_ago=36 * 60)  # 36 h (entre 24 y 72)
         self.assertEqual(self._devices()["laser-azul"]["status"], "warning")
 
     def test_offline_when_heartbeat_very_stale(self) -> None:
-        self._heartbeat("laser-azul", minutes_ago=15 * 60)  # 15 h > 12 h
+        self._heartbeat("laser-azul", minutes_ago=96 * 60)  # 4 días > 72 h
         self.assertEqual(self._devices()["laser-azul"]["status"], "offline")
 
     def test_low_battery_flag(self) -> None:
