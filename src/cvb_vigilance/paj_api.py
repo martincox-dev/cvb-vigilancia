@@ -205,6 +205,28 @@ def sync_latest_notifications(service, config: AppConfig) -> list[dict]:
     return results
 
 
+def refresh_now(service, config: AppConfig, min_interval_seconds: int = 15) -> dict:
+    """Lectura fresca a PAJ bajo demanda (al abrir/recargar el panel).
+
+    Con anti-abuso: si el último sync fue hace menos de `min_interval_seconds`,
+    no vuelve a llamar a PAJ (evita machacar su API si se recarga a lo loco).
+    """
+    last = service.storage.last_sync_run()
+    if last and last.get("finished_at"):
+        try:
+            finished = datetime.fromisoformat(last["finished_at"])
+            age = (datetime.now(ZoneInfo(config.timezone)) - finished).total_seconds()
+            if age < min_interval_seconds:
+                return {"ok": True, "skipped": "recent_sync", "age_seconds": round(age)}
+        except ValueError:
+            pass
+    try:
+        results = sync_latest_notifications(service, config)
+        return {"ok": True, "processed": len(results)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)}
+
+
 def refresh_device_heartbeats(service, config: AppConfig, client: PajApiClient, token: str) -> None:
     """Consulta el último punto GPS de cada dispositivo y guarda su heartbeat real."""
     tz = ZoneInfo(config.timezone)

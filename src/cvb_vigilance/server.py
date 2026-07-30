@@ -11,7 +11,7 @@ from .config import load_config
 from .dashboard import build_devices, build_summary, recent_events, render_dashboard_html
 from .models import RawEmailEvent
 from .notifiers import build_notifiers
-from .paj_api import sync_latest_notifications
+from .paj_api import refresh_now, sync_latest_notifications
 from .service import VigilanceService
 from .storage import Storage
 
@@ -55,7 +55,11 @@ def create_handler(service: VigilanceService):
             self._json_response(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
         def do_POST(self) -> None:
-            if urlparse(self.path).path != "/ingest/email":
+            path = urlparse(self.path).path
+            if path == "/dashboard/refresh":
+                self._json_response(HTTPStatus.OK, refresh_now(service, service.config))
+                return
+            if path != "/ingest/email":
                 self._json_response(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 return
             content_length = int(self.headers.get("Content-Length", "0"))

@@ -285,6 +285,14 @@ _DASHBOARD_HTML = """<!doctype html>
   }
   header h1 { font-size: 1.15rem; margin: 0; letter-spacing: .3px; }
   header .meta { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+  #refresh-btn {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: .05rem .45rem; margin-left: .35rem; cursor: pointer;
+    font-size: .9rem; line-height: 1.4; vertical-align: middle;
+  }
+  #refresh-btn:hover { background: var(--panel-2); }
+  #refresh-btn.spin { opacity: .5; animation: rot .8s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
   .head-left { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
   .summary { display: flex; gap: .5rem; flex-wrap: wrap; }
   .summary .chip {
@@ -372,6 +380,7 @@ _DASHBOARD_HTML = """<!doctype html>
   <div class="meta">
     <span id="clock">—</span> ·
     actualizado <span id="updated">nunca</span>
+    <button id="refresh-btn" title="Refrescar desde PAJ ahora">↻</button>
   </div>
 </header>
 <main>
@@ -565,13 +574,33 @@ function renderEvents(events) {
   }).join("");
 }
 
+// Lectura fresca a PAJ bajo demanda: SOLO al abrir/recargar o al pulsar el botón.
+// El auto-refresco de 30 s NO llama a PAJ, solo relee de nuestra base.
+let pulling = false;
+async function pullFresh() {
+  if (pulling) return;
+  pulling = true;
+  const btn = document.getElementById("refresh-btn");
+  if (btn) btn.classList.add("spin");
+  try {
+    await fetch("/dashboard/refresh", { method: "POST", cache: "no-store" });
+  } catch (e) {
+    console.error(e);
+  } finally {
+    if (btn) btn.classList.remove("spin");
+    pulling = false;
+    await refresh();
+  }
+}
+
 function tick() {
   document.getElementById("clock").textContent =
     new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 setInterval(tick, 1000); tick();
-refresh();
-setInterval(refresh, REFRESH_MS);
+document.getElementById("refresh-btn").addEventListener("click", pullFresh);
+refresh().then(pullFresh);        // render rápido desde la base, luego lectura fresca a PAJ
+setInterval(refresh, REFRESH_MS); // el ciclo de 30 s solo relee de la base, sin tocar PAJ
 </script>
 </body>
 </html>
