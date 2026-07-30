@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 from .config import AppConfig
 from .models import ParsedEvent, RawEmailEvent, RawPajNotification
 from .notifiers import Notifier
@@ -39,7 +41,16 @@ class VigilanceService:
         self.storage.save_decision(event_id, decision)
         if decision.should_notify and decision.notification_text:
             for notifier in self.notifiers:
-                notifier.send(decision.notification_text)
+                try:
+                    notifier.send(decision.notification_text)
+                except Exception as exc:  # noqa: BLE001
+                    # Un canal caído (p. ej. Telegram) no debe tumbar el sync ni impedir
+                    # los demás notificadores. Se registra para que sea visible en logs.
+                    print(
+                        f"[notifier-error] {type(notifier).__name__}: {exc}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
         return {
             "event_id": event_id,
             "event": _serialize_event(event),
