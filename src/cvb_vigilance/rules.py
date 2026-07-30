@@ -78,7 +78,10 @@ def _is_in_active_window(config: AppConfig, occurred_at: datetime) -> bool:
     current_minutes = local_time.hour * 60 + local_time.minute
     start_minutes = start_h * 60 + start_m
     end_minutes = end_h * 60 + end_m
-    return start_minutes <= current_minutes < end_minutes
+    if start_minutes <= end_minutes:
+        return start_minutes <= current_minutes < end_minutes
+    # Ventana que cruza medianoche (p. ej. 23:00–08:00).
+    return current_minutes >= start_minutes or current_minutes < end_minutes
 
 
 def _build_notification_text(event: ParsedEvent) -> str:

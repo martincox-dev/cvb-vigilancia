@@ -52,6 +52,16 @@ class RuleTests(unittest.TestCase):
             raw_body="test",
         )
 
+    def test_active_window_wraps_midnight(self) -> None:
+        # Ventana 23:00–08:00: dentro a las 23:30, 00:30 y 07:30; fuera a las 22:00, 08:30 y 12:00.
+        def inside(h, m):
+            when = datetime(2026, 7, 29, h, m, tzinfo=ZoneInfo("Europe/Madrid"))
+            return evaluate_event(self.config, self.storage, self._event("geofence_exit", when)).should_notify
+        for h, m in [(23, 30), (0, 30), (7, 30)]:
+            self.assertTrue(inside(h, m), f"{h:02d}:{m:02d} debería estar dentro de ventana")
+        for h, m in [(22, 0), (8, 30), (12, 0)]:
+            self.assertFalse(inside(h, m), f"{h:02d}:{m:02d} debería estar fuera de ventana")
+
     def test_geofence_exit_inside_window_alerts(self) -> None:
         # Salida de geovallado DENTRO de horario (03:00) -> alerta.
         when = datetime(2026, 7, 29, 3, 0, tzinfo=ZoneInfo("Europe/Madrid"))

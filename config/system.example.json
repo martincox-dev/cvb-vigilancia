@@ -1,8 +1,8 @@
 {
   "timezone": "Europe/Madrid",
   "active_window": {
-    "start": "01:00",
-    "end": "07:00"
+    "start": "23:00",
+    "end": "08:00"
   },
   "dedupe_minutes": 15,
   "movement_confirmation_window_minutes": 10,
