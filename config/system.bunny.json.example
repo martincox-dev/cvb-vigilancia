@@ -22,18 +22,6 @@
       "sensitive": true
     },
     {
-      "device_id": "optimist-01",
-      "name": "Optimist 01",
-      "matchers": [
-        "Optimist 01",
-        "PAJ124"
-      ],
-      "paj_device_ids": [
-        1011371076
-      ],
-      "sensitive": true
-    },
-    {
       "device_id": "socio-326",
       "name": "Socio 326",
       "matchers": [
@@ -66,6 +54,30 @@
       ],
       "paj_device_ids": [
         1011376120
+      ],
+      "sensitive": true
+    },
+    {
+      "device_id": "socio-216",
+      "name": "Socio 216",
+      "matchers": [
+        "Socio 216",
+        "9175424384"
+      ],
+      "paj_device_ids": [
+        1011376112
+      ],
+      "sensitive": true
+    },
+    {
+      "device_id": "socio-212",
+      "name": "Socio 212",
+      "matchers": [
+        "Socio 212",
+        "9175475779"
+      ],
+      "paj_device_ids": [
+        1011376114
       ],
       "sensitive": true
     }
