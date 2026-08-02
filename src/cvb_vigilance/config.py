@@ -62,6 +62,7 @@ class AppConfig:
     dedupe_minutes: int
     movement_confirmation_window_minutes: int
     movement_confirmation_count: int
+    movement_alerts_enabled: bool
     devices: list[Device]
     email_rules: list[EmailRule]
     paj_alert_rules: list[PajAlertRule]
@@ -84,6 +85,7 @@ def load_config(path: str | Path) -> AppConfig:
         dedupe_minutes=raw["dedupe_minutes"],
         movement_confirmation_window_minutes=raw["movement_confirmation_window_minutes"],
         movement_confirmation_count=raw["movement_confirmation_count"],
+        movement_alerts_enabled=raw.get("movement_alerts_enabled", False),
         devices=devices,
         email_rules=rules,
         paj_alert_rules=paj_rules,

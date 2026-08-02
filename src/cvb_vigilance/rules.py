@@ -48,6 +48,13 @@ def evaluate_event(config: AppConfig, storage: Storage, event: ParsedEvent) -> D
         )
 
     if event.alert_type == "movement":
+        if not config.movement_alerts_enabled:
+            # Modo observación: el meneo se registra pero NO alerta por Telegram.
+            return Decision(
+                status="logged",
+                reason="movement_observed_only",
+                should_notify=False,
+            )
         recent_count = storage.count_recent_events(
             event.device_id,
             event.alert_type,

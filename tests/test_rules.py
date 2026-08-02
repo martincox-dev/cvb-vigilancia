@@ -84,7 +84,16 @@ class RuleTests(unittest.TestCase):
         self.assertFalse(decision.should_notify)
         self.assertEqual(decision.reason, "entry_not_actionable")
 
+    def test_movement_logged_not_alerted_by_default(self) -> None:
+        # Modo observación (por defecto): el meneo se registra pero no alerta.
+        when = datetime(2026, 7, 29, 2, 0, tzinfo=ZoneInfo("Europe/Madrid"))
+        d = evaluate_event(self.config, self.storage, self._event("movement", when, "medium"))
+        self.assertEqual(d.status, "logged")
+        self.assertEqual(d.reason, "movement_observed_only")
+        self.assertFalse(d.should_notify)
+
     def test_movement_requires_confirmation(self) -> None:
+        self.config.movement_alerts_enabled = True  # ruta con alertas activadas
         event = ParsedEvent(
             source="paj_email",
             source_event_id=None,

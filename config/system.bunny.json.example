@@ -7,6 +7,7 @@
   "dedupe_minutes": 15,
   "movement_confirmation_window_minutes": 10,
   "movement_confirmation_count": 2,
+  "movement_alerts_enabled": false,
   "devices": [
     {
       "device_id": "laser-azul",
