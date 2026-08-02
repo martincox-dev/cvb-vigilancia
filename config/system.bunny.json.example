@@ -11,15 +11,62 @@
     {
       "device_id": "laser-azul",
       "name": "Socio 24",
-      "matchers": ["Laser Azul", "Socio 24", "PAJ123"],
-      "paj_device_ids": [1011371075],
+      "matchers": [
+        "Laser Azul",
+        "Socio 24",
+        "PAJ123"
+      ],
+      "paj_device_ids": [
+        1011371075
+      ],
       "sensitive": true
     },
     {
       "device_id": "optimist-01",
       "name": "Optimist 01",
-      "matchers": ["Optimist 01", "PAJ124"],
-      "paj_device_ids": [1011371076],
+      "matchers": [
+        "Optimist 01",
+        "PAJ124"
+      ],
+      "paj_device_ids": [
+        1011371076
+      ],
+      "sensitive": true
+    },
+    {
+      "device_id": "socio-326",
+      "name": "Socio 326",
+      "matchers": [
+        "Socio 326",
+        "9175260280"
+      ],
+      "paj_device_ids": [
+        1011376116
+      ],
+      "sensitive": true
+    },
+    {
+      "device_id": "socio-194",
+      "name": "Socio 194",
+      "matchers": [
+        "Socio 194",
+        "9175477317"
+      ],
+      "paj_device_ids": [
+        1011376118
+      ],
+      "sensitive": true
+    },
+    {
+      "device_id": "socio-275",
+      "name": "Socio 275",
+      "matchers": [
+        "Socio 275",
+        "9172916597"
+      ],
+      "paj_device_ids": [
+        1011376120
+      ],
       "sensitive": true
     }
   ],

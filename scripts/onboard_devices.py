@@ -42,7 +42,8 @@ TZ = ZoneInfo("Europe/Madrid")
 
 # IMEI -> nombre a mostrar. Los que falten usan el IMEI como nombre temporal.
 ROSTER: dict[str, str] = {
-    # "9175424384": "Socio 25",
+    # IMEI -> nombre. Rellenar antes de --commit; solo se dan de alta los que tengan nombre.
+    # "9175424384": "Socio 27",
 }
 
 
@@ -123,7 +124,10 @@ def main() -> None:
     added = 0
     for d in new_devices:
         dev_id, imei = d["id"], str(d["imei"])
-        name = ROSTER.get(imei, imei)
+        name = ROSTER.get(imei)
+        if name is None:
+            print(f"  ⏭  id={dev_id} imei={imei}: sin nombre asignado (ROSTER) -> se salta")
+            continue
         pts = api(f"/api/v1/trackerdata/{dev_id}/last_points?lastPoints=1").get("success", [])
         if not pts or pts[0].get("lat") is None:
             print(f"  ⏭  id={dev_id} imei={imei} ({name}): SIN posición todavía -> se salta "
