@@ -1,5 +1,51 @@
 # Bunny deployment
 
+## Despliegue automatico desde el movil (CI/CD)
+
+Objetivo: no tocar nunca el panel de Bunny. Todo se dispara desde GitHub.
+
+```
+Tu (movil) -> me pides un cambio -> push a main
+                                       |
+                        GitHub Actions construye la imagen -> GHCR
+                                       |
+                        Llama a la API de Bunny -> el contenedor se actualiza solo
+```
+
+### Configuracion inicial (una sola vez)
+
+Todo se hace desde la web/app de GitHub (funciona en el movil):
+
+1. **Anadir secrets** en `Settings -> Secrets and variables -> Actions`:
+   - `BUNNYNET_API_KEY` (mejor una key de alcance limitado, no la Global de la cuenta)
+   - `GHCR_PULL_TOKEN` (PAT de GitHub con permiso `read:packages`)
+   - `PAJ_API_EMAIL`, `PAJ_API_PASSWORD`
+   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+2. **Publicar al menos una imagen**: haz un push a `main` (o lanza el workflow
+   `Publish Container Image` a mano). Asi la imagen existe en GHCR.
+3. **Crear el contenedor por API**: en la pestana `Actions`, lanza el workflow
+   `Bunny Setup (crear contenedor)` y escribe `CREAR` para confirmar.
+   Usa Terraform ([infra/bunny](../infra/bunny)) con el provider oficial
+   `BunnyWay/bunnynet` para crear el Magic Container, el volumen y el endpoint.
+4. **Guardar el APP_ID**: al terminar, el resumen del workflow muestra el `APP_ID`.
+   Guardalo como **variable** de repositorio `APP_ID` en
+   `Settings -> Secrets and variables -> Actions -> Variables`.
+
+### Dia a dia
+
+A partir de ahi, **cada push a `main` despliega solo**: el workflow
+`Publish Container Image` construye la imagen, la sube a GHCR y ejecuta el paso
+`Deploy to Bunny Magic Containers` (accion oficial `BunnyWay/actions/container-update-image`)
+que actualiza el contenedor al nuevo tag. Tu unico trabajo es pedir el cambio.
+
+### Notas
+
+- El workflow de despliegue se salta el paso de deploy si `APP_ID` aun no existe,
+  asi que no falla antes de completar el setup.
+- `Bunny Setup` usa estado local (no persistente) y guarda `terraform.tfstate`
+  como artifact. Esta pensado para la creacion inicial; no lo relances a la ligera.
+- Ningun secreto se guarda en el repo: van como secrets de GitHub Actions.
+
 ## Criterio de seguridad y alcance
 
 - No reutilizar ni modificar recursos existentes de IMK.

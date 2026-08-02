@@ -1,0 +1,80 @@
+name: Bunny Setup (crear contenedor)
+
+# Ejecucion manual y de una sola vez para CREAR el Magic Container en Bunny por API.
+# Se lanza desde la pestana Actions de GitHub (funciona desde el movil).
+# Tras ejecutarlo, copia el APP_ID que aparece en el resumen y guardalo como
+# variable de repositorio APP_ID (Settings -> Secrets and variables -> Actions -> Variables).
+#
+# Secrets necesarios (Settings -> Secrets and variables -> Actions):
+#   BUNNYNET_API_KEY   - API key de Bunny (idealmente de alcance limitado, no la Global)
+#   GHCR_PULL_TOKEN    - PAT de GitHub con permiso read:packages
+#   PAJ_API_EMAIL, PAJ_API_PASSWORD
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+#
+# NOTA: este workflow usa estado local (no persistente). Esta pensado para la
+# creacion inicial. No lo relances a la ligera: sin el fichero de estado, una
+# segunda ejecucion intentaria crear recursos duplicados.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Escribe CREAR para confirmar la creacion del contenedor'
+        required: true
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    if: ${{ inputs.confirm == 'CREAR' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/bunny
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform init
+        run: terraform init -input=false
+
+      - name: Terraform apply
+        env:
+          TF_VAR_bunny_api_key: ${{ secrets.BUNNYNET_API_KEY }}
+          TF_VAR_ghcr_username: ${{ github.repository_owner }}
+          TF_VAR_ghcr_token: ${{ secrets.GHCR_PULL_TOKEN }}
+          TF_VAR_paj_api_email: ${{ secrets.PAJ_API_EMAIL }}
+          TF_VAR_paj_api_password: ${{ secrets.PAJ_API_PASSWORD }}
+          TF_VAR_telegram_bot_token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TF_VAR_telegram_chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: terraform apply -input=false -auto-approve
+
+      - name: Mostrar APP_ID
+        run: |
+          APP_ID="$(terraform output -raw app_id)"
+          {
+            echo "## Contenedor creado en Bunny :rabbit:"
+            echo ""
+            echo "**APP_ID:** \`${APP_ID}\`"
+            echo ""
+            echo "Guardalo como variable de repositorio **APP_ID** en:"
+            echo "Settings -> Secrets and variables -> Actions -> Variables -> New variable"
+            echo ""
+            echo "A partir de ahi, cada push a \`main\` desplegara automaticamente."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar estado de Terraform (artifact)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bunny-terraform-state
+          path: infra/bunny/terraform.tfstate
+          retention-days: 90
+          if-no-files-found: ignore

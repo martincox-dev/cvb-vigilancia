@@ -40,7 +40,7 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=ref,event=branch
-            type=sha,prefix=sha-
+            type=sha,prefix=sha-,format=long
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push image
@@ -52,3 +52,32 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  deploy:
+    # Despliega en Bunny Magic Containers solo desde main, tras publicar la imagen.
+    # Requiere:
+    #   - Secret  BUNNYNET_API_KEY  (Settings -> Secrets and variables -> Actions)
+    #   - Variable APP_ID           (Settings -> Secrets and variables -> Actions -> Variables)
+    # Si APP_ID no existe todavia, este job se salta sin fallar (ejecuta antes bunny-setup).
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Bunny app is configured
+        id: guard
+        run: |
+          if [ -z "${{ vars.APP_ID }}" ]; then
+            echo "APP_ID no configurado todavia; se omite el despliegue."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to Bunny Magic Containers
+        if: steps.guard.outputs.ready == 'true'
+        uses: BunnyWay/actions/container-update-image@main
+        with:
+          api_key: ${{ secrets.BUNNYNET_API_KEY }}
+          app_id: ${{ vars.APP_ID }}
+          container: app
+          image_tag: sha-${{ github.sha }}
