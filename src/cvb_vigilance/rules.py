@@ -105,4 +105,4 @@ def _build_notification_text(event: ParsedEvent) -> str:
     boat = event.device_name or "desconocido"
     what = _ALERT_LABELS.get(event.alert_type, event.alert_type)
     when = event.occurred_at.strftime("%d/%m %H:%M")
-    return f"🚨 ALERTA CVB\n🚤 {boat} — {what}\n🕐 {when}"
+    return f"🚨 ALERTA CVB\n⛵ {boat} — {what}\n🕐 {when}"
