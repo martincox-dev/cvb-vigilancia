@@ -91,17 +91,18 @@ def _is_in_active_window(config: AppConfig, occurred_at: datetime) -> bool:
     return current_minutes >= start_minutes or current_minutes < end_minutes
 
 
+_ALERT_LABELS = {
+    "geofence_exit": "salida de la zona vigilada",
+    "movement": "movimiento detectado",
+    "sos": "SOS activado",
+    "tamper": "posible manipulación",
+    "gps_offline": "localizador sin señal",
+    "low_battery": "batería baja",
+}
+
+
 def _build_notification_text(event: ParsedEvent) -> str:
-    parts = [
-        "ALERTA CVB",
-        f"barco={event.device_name or 'desconocido'}",
-        f"tipo={event.alert_type}",
-        f"hora={event.occurred_at.strftime('%Y-%m-%d %H:%M:%S %Z')}",
-    ]
-    if event.position:
-        parts.append(f"gps={event.position.latitude},{event.position.longitude}")
-        parts.append(
-            "mapa="
-            f"https://maps.google.com/?q={event.position.latitude},{event.position.longitude}"
-        )
-    return " | ".join(parts)
+    boat = event.device_name or "desconocido"
+    what = _ALERT_LABELS.get(event.alert_type, event.alert_type)
+    when = event.occurred_at.strftime("%d/%m %H:%M")
+    return f"🚨 ALERTA CVB\n🚤 {boat} — {what}\n🕐 {when}"
