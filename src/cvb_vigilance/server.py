@@ -59,6 +59,9 @@ def create_handler(service: VigilanceService):
             if path == "/dashboard/refresh":
                 self._json_response(HTTPStatus.OK, refresh_now(service, service.config))
                 return
+            if path == "/dashboard/test-telegram":
+                self._json_response(HTTPStatus.OK, service.test_notifiers())
+                return
             if path != "/ingest/email":
                 self._json_response(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 return

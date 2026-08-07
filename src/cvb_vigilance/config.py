@@ -63,6 +63,8 @@ class AppConfig:
     movement_confirmation_window_minutes: int
     movement_confirmation_count: int
     movement_alerts_enabled: bool
+    notification_retries: int
+    notification_retry_delay_seconds: float
     devices: list[Device]
     email_rules: list[EmailRule]
     paj_alert_rules: list[PajAlertRule]
@@ -86,6 +88,8 @@ def load_config(path: str | Path) -> AppConfig:
         movement_confirmation_window_minutes=raw["movement_confirmation_window_minutes"],
         movement_confirmation_count=raw["movement_confirmation_count"],
         movement_alerts_enabled=raw.get("movement_alerts_enabled", False),
+        notification_retries=raw.get("notification_retries", 3),
+        notification_retry_delay_seconds=raw.get("notification_retry_delay_seconds", 3),
         devices=devices,
         email_rules=rules,
         paj_alert_rules=paj_rules,

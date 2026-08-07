@@ -49,9 +49,14 @@ def build_summary(config: AppConfig, storage: Storage, now: datetime | None = No
 
     counts = storage.event_counts_since(today_start)
 
+    failed_deliveries = storage.count_failed_deliveries_since(today_start)
+
     system_ok = True
-    # El sistema se considera degradado si el último intento de sync fue un error.
+    # El sistema se considera degradado si el último intento de sync fue un error...
     if last_any and last_any.get("status") == "error":
+        system_ok = False
+    # ...o si una alerta que debía notificar NO se entregó por ningún canal (grave).
+    if failed_deliveries > 0:
         system_ok = False
 
     return {
@@ -80,6 +85,7 @@ def build_summary(config: AppConfig, storage: Storage, now: datetime | None = No
             "ignored_schedule_today": int(counts.get("ignored_schedule", 0) or 0),
             "duplicated_today": int(counts.get("duplicated", 0) or 0),
             "pending_today": int(counts.get("pending", 0) or 0),
+            "failed_deliveries_today": failed_deliveries,
             "since": today_start.isoformat(),
         },
     }
@@ -364,6 +370,7 @@ _DASHBOARD_HTML = """<!doctype html>
   .yes { color: var(--ok); font-weight: 600; }
   .no { color: var(--muted); }
   .bat-low { color: var(--bad); font-weight: 600; }
+  .fail { color: var(--bad); font-weight: 700; }
   .banner-error {
     background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.4);
     color: #fecaca; padding: .6rem .8rem; border-radius: 8px; font-size: .82rem; margin-top: .75rem;
@@ -388,6 +395,7 @@ _DASHBOARD_HTML = """<!doctype html>
     <h2>Sistema</h2>
     <div class="grid" id="system-cards"></div>
     <div id="sync-error"></div>
+    <div id="delivery-banner"></div>
   </section>
 
   <section>
@@ -501,12 +509,23 @@ function renderSystem(s) {
 
 function renderHealth(h) {
   const c = document.getElementById("health-cards");
+  const failed = h.failed_deliveries_today || 0;
+  const failedVal = failed > 0 ? '<span class="fail">' + failed + '</span>' : "0";
   c.innerHTML =
     card("Eventos hoy", h.events_today) +
     card("Alertados", h.alerted_today) +
+    card("Envíos fallidos", failedVal) +
     card("Ignorados por horario", h.ignored_schedule_today) +
     card("Duplicados", h.duplicated_today) +
     card("Pendientes", h.pending_today);
+  const db = document.getElementById("delivery-banner");
+  if (failed > 0) {
+    db.innerHTML = '<div class="banner-error"><strong>⚠️ ' + failed +
+      ' alerta(s) NO entregada(s) hoy</strong> — la regla decidió avisar pero ningún canal ' +
+      '(Telegram) confirmó el envío. Requiere revisión.</div>';
+  } else {
+    db.innerHTML = "";
+  }
 }
 
 function renderDevices(devices) {
@@ -562,8 +581,14 @@ function statusColorVar(status) {
 function renderEvents(events) {
   const t = document.getElementById("events");
   if (!events.length) { t.innerHTML = '<tr><td colspan="5" class="muted">Sin eventos.</td></tr>'; return; }
+  const DELIVERY = {
+    sent: '<span class="yes">sí</span>',
+    failed: '<span class="fail">FALLÓ</span>',
+    pending: '<span class="no">…</span>',
+    none: '<span class="no">no</span>',
+  };
   t.innerHTML = events.map(function (e) {
-    const notified = e.notified ? '<span class="yes">sí</span>' : '<span class="no">no</span>';
+    const notified = DELIVERY[e.delivery] || (e.notified ? '<span class="yes">sí</span>' : '<span class="no">no</span>');
     return '<tr>' +
       '<td>' + fmtTime(e.occurred_at) + '</td>' +
       '<td>' + (e.device_name || e.device_id || "—") + '</td>' +

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import time
 
 from .config import AppConfig
 from .models import ParsedEvent, RawEmailEvent, RawPajNotification
@@ -41,16 +42,7 @@ class VigilanceService:
         self.storage.save_decision(event_id, decision)
         if decision.should_notify and decision.notification_text:
             for notifier in self.notifiers:
-                try:
-                    notifier.send(decision.notification_text)
-                except Exception as exc:  # noqa: BLE001
-                    # Un canal caído (p. ej. Telegram) no debe tumbar el sync ni impedir
-                    # los demás notificadores. Se registra para que sea visible en logs.
-                    print(
-                        f"[notifier-error] {type(notifier).__name__}: {exc}",
-                        file=sys.stderr,
-                        flush=True,
-                    )
+                self._deliver(event_id, notifier, decision.notification_text)
         return {
             "event_id": event_id,
             "event": _serialize_event(event),
@@ -61,6 +53,62 @@ class VigilanceService:
                 "notification_text": decision.notification_text,
             },
         }
+
+    def test_notifiers(self) -> dict:
+        """Envía un mensaje de PRUEBA por cada canal y devuelve el resultado real.
+
+        Herramienta de operación para verificar la entrega (p. ej. tras un redeploy).
+        No es una alerta ni se registra como entrega de un evento.
+        """
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        now = datetime.now(ZoneInfo(self.config.timezone))
+        text = (
+            "🔧 PRUEBA CVB Vigilancia\n"
+            "Comprobación de canal. NO es una alerta real.\n"
+            f"{now:%d/%m/%Y %H:%M:%S}"
+        )
+        results = []
+        for notifier in self.notifiers:
+            channel = type(notifier).__name__
+            try:
+                notifier.send(text)
+                results.append({"channel": channel, "ok": True})
+            except Exception as exc:  # noqa: BLE001
+                results.append({"channel": channel, "ok": False, "error": str(exc)})
+        return {"tested": len(results), "results": results}
+
+    def _deliver(self, event_id: int, notifier: Notifier, text: str) -> None:
+        """Envía por un canal con reintentos y PERSISTE el resultado real de la entrega.
+
+        Un fallo no tumba el sync ni impide los demás canales; queda registrado
+        (sent/failed) para poder auditar si una alerta llegó de verdad.
+        """
+        channel = type(notifier).__name__
+        attempts = max(1, self.config.notification_retries)
+        delay = self.config.notification_retry_delay_seconds
+        last_error: str | None = None
+        for attempt in range(1, attempts + 1):
+            try:
+                notifier.send(text)
+                self.storage.record_delivery(
+                    event_id=event_id, channel=channel, status="sent", attempts=attempt
+                )
+                return
+            except Exception as exc:  # noqa: BLE001
+                last_error = f"{type(exc).__name__}: {exc}"
+                print(
+                    f"[notifier-error] {channel} intento {attempt}/{attempts}: {last_error}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                if attempt < attempts and delay > 0:
+                    time.sleep(delay)
+        self.storage.record_delivery(
+            event_id=event_id, channel=channel, status="failed",
+            attempts=attempts, error_detail=last_error,
+        )
 
 
 def _serialize_event(event: ParsedEvent) -> dict:

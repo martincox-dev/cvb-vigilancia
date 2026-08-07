@@ -59,6 +59,19 @@ class Storage:
                     finished_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS notification_deliveries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id INTEGER NOT NULL,
+                    channel TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 1,
+                    error_detail TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(event_id) REFERENCES events(id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_deliveries_event
+                    ON notification_deliveries(event_id);
+
                 CREATE TABLE IF NOT EXISTS device_heartbeats (
                     device_id TEXT PRIMARY KEY,
                     source_device_id TEXT,
@@ -206,7 +219,11 @@ class Storage:
                     e.longitude,
                     d.status,
                     d.reason,
-                    d.should_notify AS notified
+                    d.should_notify AS notified,
+                    (SELECT COUNT(*) FROM notification_deliveries nd
+                        WHERE nd.event_id = e.id AND nd.status = 'sent') AS delivered_count,
+                    (SELECT COUNT(*) FROM notification_deliveries nd
+                        WHERE nd.event_id = e.id AND nd.status = 'failed') AS failed_count
                 FROM events e
                 LEFT JOIN decisions d ON d.event_id = e.id
                 ORDER BY e.id DESC
@@ -214,7 +231,52 @@ class Storage:
                 """,
                 (limit,),
             ).fetchall()
-            return [dict(row) for row in rows]
+            events = []
+            for row in rows:
+                e = dict(row)
+                if e.get("notified"):
+                    # Estado de ENTREGA real (no solo intención): sí / fallo / pendiente.
+                    e["delivery"] = "sent" if e["delivered_count"] else (
+                        "failed" if e["failed_count"] else "pending"
+                    )
+                else:
+                    e["delivery"] = "none"
+                events.append(e)
+            return events
+
+    def record_delivery(
+        self, *, event_id: int, channel: str, status: str, attempts: int,
+        error_detail: str | None = None,
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO notification_deliveries (
+                    event_id, channel, status, attempts, error_detail, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (event_id, channel, status, int(attempts), error_detail, datetime.now(UTC).isoformat()),
+            )
+
+    def count_failed_deliveries_since(self, since: datetime) -> int:
+        """Alertas que debían notificar pero NO se entregaron por ningún canal, desde `since`."""
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT COUNT(*) AS total FROM events e
+                JOIN decisions d ON d.event_id = e.id AND d.should_notify = 1
+                WHERE e.occurred_at >= ?
+                  AND NOT EXISTS (
+                      SELECT 1 FROM notification_deliveries nd
+                      WHERE nd.event_id = e.id AND nd.status = 'sent'
+                  )
+                  AND EXISTS (
+                      SELECT 1 FROM notification_deliveries nd WHERE nd.event_id = e.id
+                  )
+                """,
+                (since.isoformat(),),
+            ).fetchone()
+            return int(row["total"]) if row else 0
 
     def record_sync_run(
         self,
