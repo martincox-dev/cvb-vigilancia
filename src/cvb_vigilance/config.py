@@ -48,7 +48,7 @@ class DashboardConfig:
     risk_within_minutes: int = 60
     risk_alert_types: list[str] | None = None
     low_battery_percent: int = 20
-    recent_events_limit: int = 25
+    recent_events_limit: int = 10
 
     def __post_init__(self) -> None:
         if self.risk_alert_types is None:

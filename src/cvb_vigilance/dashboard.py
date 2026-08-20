@@ -336,9 +336,12 @@ _DASHBOARD_HTML = """<!doctype html>
   .s-sin_datos .dot { background: var(--nodata); }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
   table { width: 100%; border-collapse: collapse; font-size: .85rem; }
-  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  .table-wrap {
+    overflow: auto; max-height: 420px; border: 1px solid var(--border); border-radius: 10px;
+  }
   th, td { text-align: left; padding: .55rem .7rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
-  th { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+  th { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 600;
+       background: var(--panel); position: sticky; top: 0; z-index: 1; }
   tr:last-child td { border-bottom: none; }
   tbody tr:hover { background: var(--panel-2); }
   .device-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
@@ -374,6 +377,33 @@ _DASHBOARD_HTML = """<!doctype html>
   .banner-error {
     background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.4);
     color: #fecaca; padding: .6rem .8rem; border-radius: 8px; font-size: .82rem; margin-top: .75rem;
+  }
+  .webcam-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .webcam-video-wrap { position: relative; background: #000; aspect-ratio: 16/9; }
+  .webcam-video-wrap video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .webcam-live {
+    display: inline-flex; align-items: center; gap: .4rem; font-size: .72rem; font-weight: 700;
+    padding: .18rem .55rem; border-radius: 999px; text-transform: uppercase; letter-spacing: .04em;
+    background: rgba(244,63,94,.18); color: var(--risk);
+  }
+  .webcam-live .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--risk); animation: pulse 1.2s infinite; }
+  .webcam-overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: .75rem; background: rgba(0,0,0,.82); color: var(--text); text-align: center;
+    padding: 1rem;
+  }
+  .webcam-overlay .spinner {
+    width: 2rem; height: 2rem; border-radius: 50%; border: 3px solid var(--border);
+    border-top-color: var(--accent); animation: rot .8s linear infinite;
+  }
+  .webcam-overlay button {
+    background: var(--accent); color: #06222f; border: none; font-weight: 600;
+    padding: .5rem 1rem; border-radius: 8px; cursor: pointer; font-size: .85rem;
+  }
+  .webcam-info {
+    display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+    padding: .65rem .9rem; font-size: .78rem; color: var(--muted); border-top: 1px solid var(--border);
+    flex-wrap: wrap;
   }
   footer { color: var(--muted); font-size: .75rem; text-align: center; padding: 1.5rem 0 2rem; }
 </style>
@@ -419,9 +449,31 @@ _DASHBOARD_HTML = """<!doctype html>
       </table>
     </div>
   </section>
+
+  <section>
+    <h2>Webcam en directo</h2>
+    <div class="webcam-card">
+      <div class="webcam-video-wrap">
+        <video id="webcam-video" muted playsinline controls></video>
+        <div id="webcam-overlay" class="webcam-overlay">
+          <div class="spinner"></div>
+          <p>Conectando con la cámara…</p>
+        </div>
+      </div>
+      <div class="webcam-info">
+        <span>📍 Webcam Club de Vela Benicàssim <span id="webcam-live"></span></span>
+        <span class="muted">
+          <a href="https://streaming.comunitatvalenciana.com/webcam/BenicassimVela/manifest.m3u8"
+             target="_blank" rel="noopener">Stream directo ↗</a>
+          · Fuente: Comunitat Valenciana Streaming
+        </span>
+      </div>
+    </div>
+  </section>
 </main>
 <footer>Panel de solo lectura · se actualiza cada 30 s</footer>
 
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 <script>
 const REFRESH_MS = 30000;
 
@@ -618,6 +670,60 @@ async function pullFresh() {
   }
 }
 
+// Webcam en directo (stream HLS de la Generalitat). Se conecta una vez al cargar;
+// no depende del ciclo de refresco de 30 s del resto del panel.
+const WEBCAM_URL = "https://streaming.comunitatvalenciana.com/webcam/BenicassimVela/manifest.m3u8";
+let webcamHls = null;
+
+function webcamOverlay(state) {
+  const overlay = document.getElementById("webcam-overlay");
+  const live = document.getElementById("webcam-live");
+  if (state === "playing") {
+    overlay.style.display = "none";
+    live.innerHTML = '<span class="webcam-live"><span class="dot"></span>En directo</span>';
+    return;
+  }
+  live.innerHTML = "";
+  overlay.style.display = "flex";
+  if (state === "error") {
+    overlay.innerHTML = '<p>⚠️ Stream no disponible ahora mismo.</p>' +
+      '<p class="muted" style="font-size:.75rem">La cámara puede estar offline temporalmente.</p>' +
+      '<button id="webcam-retry">Reintentar</button>';
+    document.getElementById("webcam-retry").addEventListener("click", initWebcam);
+  } else {
+    overlay.innerHTML = '<div class="spinner"></div><p>Conectando con la cámara…</p>';
+  }
+}
+
+function initWebcam() {
+  const video = document.getElementById("webcam-video");
+  webcamOverlay("loading");
+  if (webcamHls) { webcamHls.destroy(); webcamHls = null; }
+  if (window.Hls && window.Hls.isSupported()) {
+    const hls = new Hls({ enableWorker: true });
+    webcamHls = hls;
+    hls.loadSource(WEBCAM_URL);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, function () {
+      video.play().catch(function () {});
+      webcamOverlay("playing");
+    });
+    hls.on(Hls.Events.ERROR, function (_evt, data) {
+      if (data.fatal) webcamOverlay("error");
+    });
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    // Safari: HLS nativo, sin hls.js.
+    video.src = WEBCAM_URL;
+    video.addEventListener("loadedmetadata", function () {
+      video.play().catch(function () {});
+      webcamOverlay("playing");
+    });
+    video.addEventListener("error", function () { webcamOverlay("error"); });
+  } else {
+    webcamOverlay("error");
+  }
+}
+
 function tick() {
   document.getElementById("clock").textContent =
     new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -626,6 +732,7 @@ setInterval(tick, 1000); tick();
 document.getElementById("refresh-btn").addEventListener("click", pullFresh);
 refresh().then(pullFresh);        // render rápido desde la base, luego lectura fresca a PAJ
 setInterval(refresh, REFRESH_MS); // el ciclo de 30 s solo relee de la base, sin tocar PAJ
+initWebcam();
 </script>
 </body>
 </html>
