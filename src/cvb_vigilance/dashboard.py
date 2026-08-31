@@ -381,6 +381,9 @@ _DASHBOARD_HTML = """<!doctype html>
   }
   .map-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
   #device-map { height: 420px; background: var(--panel); }
+  /* Tiles de OSM son claros; se invierten para un aspecto oscuro. Solo la capa de
+     tiles, nunca los marcadores (van en el overlay-pane, sin este filtro). */
+  #device-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.6); }
   .map-legend {
     display: flex; gap: 1rem; flex-wrap: wrap; padding: .6rem .9rem; font-size: .78rem;
     color: var(--muted); border-top: 1px solid var(--border); background: var(--panel);
@@ -672,10 +675,11 @@ let mapFitted = false;
 function initDeviceMap() {
   if (deviceMap || !window.L || !document.getElementById("device-map")) return;
   deviceMap = L.map("device-map", { attributionControl: true }).setView(DEFAULT_CENTER, 17);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+  // Tiles estándar de OpenStreetMap (gratis, sin API key). Se oscurecen por CSS
+  // (.leaflet-tile-pane) para encajar con el tema del panel.
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ' +
-      '&copy; <a href="https://carto.com/attributions">CARTO</a>',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(deviceMap);
   deviceMarkers = L.layerGroup().addTo(deviceMap);
 }
