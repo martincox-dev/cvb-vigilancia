@@ -271,6 +271,7 @@ _DASHBOARD_HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CVB Vigilancia</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
   :root {
     --bg: #0f172a; --panel: #1e293b; --panel-2: #334155; --text: #e2e8f0;
@@ -378,6 +379,25 @@ _DASHBOARD_HTML = """<!doctype html>
     background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.4);
     color: #fecaca; padding: .6rem .8rem; border-radius: 8px; font-size: .82rem; margin-top: .75rem;
   }
+  .map-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  #device-map { height: 420px; background: var(--panel); }
+  .map-legend {
+    display: flex; gap: 1rem; flex-wrap: wrap; padding: .6rem .9rem; font-size: .78rem;
+    color: var(--muted); border-top: 1px solid var(--border); background: var(--panel);
+  }
+  .map-legend span { display: inline-flex; align-items: center; gap: .4rem; }
+  .map-legend .dot { width: .55rem; height: .55rem; border-radius: 50%; display: inline-block; }
+  .map-note { padding: 0 .1rem; font-size: .78rem; color: var(--muted); margin-top: .5rem; }
+  /* Leaflet: por defecto viene claro; lo llevamos al tema oscuro del panel. */
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel-2); color: var(--text); }
+  .leaflet-popup-content { margin: .7rem .9rem; font-size: .8rem; }
+  .leaflet-popup-content b { font-size: .85rem; }
+  .leaflet-container { background: var(--panel); font-family: inherit; }
+  .leaflet-control-zoom a {
+    background: var(--panel-2) !important; color: var(--text) !important; border-color: var(--border) !important;
+  }
+  .leaflet-control-attribution { background: rgba(30,41,59,.8) !important; color: var(--muted) !important; }
+  .leaflet-control-attribution a { color: var(--accent) !important; }
   .webcam-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
   .webcam-video-wrap { position: relative; background: #000; aspect-ratio: 16/9; }
   .webcam-video-wrap video { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -439,6 +459,15 @@ _DASHBOARD_HTML = """<!doctype html>
   </section>
 
   <section>
+    <h2>Mapa de dispositivos</h2>
+    <div class="map-card">
+      <div id="device-map"></div>
+      <div class="map-legend" id="map-legend"></div>
+    </div>
+    <div class="map-note" id="map-note"></div>
+  </section>
+
+  <section>
     <h2>Últimos eventos</h2>
     <div class="table-wrap">
       <table>
@@ -474,6 +503,7 @@ _DASHBOARD_HTML = """<!doctype html>
 <footer>Panel de solo lectura · se actualiza cada 30 s</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const REFRESH_MS = 30000;
 
@@ -583,6 +613,7 @@ function renderHealth(h) {
 function renderDevices(devices) {
   const c = document.getElementById("devices");
   renderDeviceSummary(devices);
+  renderDeviceMap(devices);
   if (!devices.length) { c.innerHTML = '<div class="muted">Sin dispositivos.</div>'; return; }
   c.innerHTML = devices.map(function (d) {
     const pos = d.position
@@ -628,6 +659,64 @@ function renderDeviceSummary(devices) {
 function statusColorVar(status) {
   return ({ riesgo: "--risk", offline: "--bad", warning: "--warn",
     online: "--ok", sin_datos: "--nodata" })[status] || "--muted";
+}
+
+// Colores reales (Leaflet no entiende variables CSS): deben coincidir con :root.
+const STATUS_HEX = { riesgo: "#f43f5e", offline: "#ef4444", warning: "#f59e0b",
+  online: "#22c55e", sin_datos: "#64748b" };
+const DEFAULT_CENTER = [40.0443, 0.0642]; // Club de Vela Benicàssim
+let deviceMap = null;
+let deviceMarkers = null;
+let mapFitted = false;
+
+function initDeviceMap() {
+  if (deviceMap || !window.L || !document.getElementById("device-map")) return;
+  deviceMap = L.map("device-map", { attributionControl: true }).setView(DEFAULT_CENTER, 17);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ' +
+      '&copy; <a href="https://carto.com/attributions">CARTO</a>',
+  }).addTo(deviceMap);
+  deviceMarkers = L.layerGroup().addTo(deviceMap);
+}
+
+function renderDeviceMap(devices) {
+  initDeviceMap();
+  if (!deviceMap || !deviceMarkers) return;
+  deviceMarkers.clearLayers();
+
+  const withPos = devices.filter(function (d) { return d.position; });
+  withPos.forEach(function (d) {
+    const color = STATUS_HEX[d.status] || "#94a3b8";
+    const marker = L.circleMarker([d.position.latitude, d.position.longitude], {
+      radius: 9, color: color, weight: 2, fillColor: color, fillOpacity: 0.85,
+    });
+    marker.bindPopup(
+      "<b>" + d.name + "</b><br>" + statusPill(d.status) +
+      "<div style='margin-top:.4rem'>Contacto: " + ago(d.minutes_since_last_seen) + "</div>" +
+      (d.battery_level != null ? "<div>Batería: " + d.battery_level + "%</div>" : "") +
+      "<div style='margin-top:.4rem'><a href='" + d.position.map_url +
+      "' target='_blank' rel='noopener'>Ver en Google Maps</a></div>"
+    );
+    marker.addTo(deviceMarkers);
+  });
+
+  if (!mapFitted && withPos.length) {
+    const bounds = L.latLngBounds(withPos.map(function (d) { return [d.position.latitude, d.position.longitude]; }));
+    deviceMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 18 });
+    mapFitted = true; // solo al primer dato real; no reencuadrar en cada refresco de 30s
+  }
+
+  const legend = document.getElementById("map-legend");
+  legend.innerHTML = Object.keys(STATUS_LABEL).map(function (s) {
+    return '<span><span class="dot" style="background:' + STATUS_HEX[s] + '"></span>' + STATUS_LABEL[s] + '</span>';
+  }).join("");
+
+  const missing = devices.length - withPos.length;
+  const note = document.getElementById("map-note");
+  note.textContent = missing > 0
+    ? missing + " dispositivo(s) sin posición conocida (no se muestran en el mapa)."
+    : "";
 }
 
 function renderEvents(events) {
