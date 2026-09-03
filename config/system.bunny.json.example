@@ -59,18 +59,6 @@
       "sensitive": true
     },
     {
-      "device_id": "socio-216",
-      "name": "Socio 216",
-      "matchers": [
-        "Socio 216",
-        "9175424384"
-      ],
-      "paj_device_ids": [
-        1011376112
-      ],
-      "sensitive": true
-    },
-    {
       "device_id": "socio-212",
       "name": "Socio 212",
       "matchers": [
