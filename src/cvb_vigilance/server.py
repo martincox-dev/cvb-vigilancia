@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .config import load_config
 from .dashboard import build_devices, build_summary, recent_events, render_dashboard_html
@@ -55,12 +56,16 @@ def create_handler(service: VigilanceService):
             self._json_response(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
         def do_POST(self) -> None:
-            path = urlparse(self.path).path
+            parsed = urlparse(self.path)
+            path = parsed.path
             if path == "/dashboard/refresh":
                 self._json_response(HTTPStatus.OK, refresh_now(service, service.config))
                 return
             if path == "/dashboard/test-telegram":
                 self._json_response(HTTPStatus.OK, service.test_notifiers())
+                return
+            if path == "/admin/purge-device":
+                self._handle_purge_device(parse_qs(parsed.query))
                 return
             if path != "/ingest/email":
                 self._json_response(HTTPStatus.NOT_FOUND, {"error": "not_found"})
@@ -83,6 +88,47 @@ def create_handler(service: VigilanceService):
                 )
                 return
             self._json_response(HTTPStatus.OK, result)
+
+        def _handle_purge_device(self, query: dict) -> None:
+            """Borra el rastro completo de un dispositivo DECOMISIONADO (fuera de config).
+
+            Protegido por CVB_ADMIN_TOKEN (env var). Nunca opera sobre un
+            device_id que siga en la config activa: evita borrar por error
+            un barco que todavía se está vigilando.
+            """
+            admin_token = os.environ.get("CVB_ADMIN_TOKEN")
+            if not admin_token:
+                self._json_response(
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    {"error": "admin_disabled", "detail": "CVB_ADMIN_TOKEN no configurado"},
+                )
+                return
+            provided = self.headers.get("X-Admin-Token")
+            if provided != admin_token:
+                self._json_response(HTTPStatus.UNAUTHORIZED, {"error": "unauthorized"})
+                return
+            device_id = (query.get("device_id") or [None])[0]
+            if not device_id:
+                self._json_response(
+                    HTTPStatus.BAD_REQUEST, {"error": "missing_device_id"}
+                )
+                return
+            active_ids = {d.device_id for d in service.config.devices}
+            if device_id in active_ids:
+                self._json_response(
+                    HTTPStatus.CONFLICT,
+                    {"error": "device_still_active",
+                     "detail": f"{device_id} sigue en la config activa; quítalo primero y redespliega"},
+                )
+                return
+            export = service.storage.export_device_events(device_id)
+            if not export["events"] and not export["heartbeat"]:
+                self._json_response(
+                    HTTPStatus.NOT_FOUND, {"error": "no_data", "device_id": device_id}
+                )
+                return
+            purged = service.storage.purge_device(device_id)
+            self._json_response(HTTPStatus.OK, {"exported": export, "purged": purged})
 
         def log_message(self, format: str, *args) -> None:  # noqa: A003
             return

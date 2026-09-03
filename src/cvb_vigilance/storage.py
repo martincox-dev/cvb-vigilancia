@@ -385,6 +385,80 @@ class Storage:
             rows = conn.execute("SELECT * FROM device_heartbeats").fetchall()
             return {row["device_id"]: dict(row) for row in rows}
 
+    def export_device_events(self, device_id: str) -> list[dict]:
+        """Todo el histórico (eventos+decisión+entregas) de un dispositivo, para archivar."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    e.id, e.source, e.source_event_id, e.device_id, e.device_name,
+                    e.alert_type, e.severity, e.occurred_at, e.received_at,
+                    e.latitude, e.longitude, e.raw_subject, e.raw_body,
+                    d.status, d.reason, d.should_notify, d.notification_text, d.decided_at
+                FROM events e
+                LEFT JOIN decisions d ON d.event_id = e.id
+                WHERE e.device_id = ?
+                ORDER BY e.id ASC
+                """,
+                (device_id,),
+            ).fetchall()
+            events = [dict(row) for row in rows]
+            deliveries = conn.execute(
+                """
+                SELECT nd.* FROM notification_deliveries nd
+                JOIN events e ON e.id = nd.event_id
+                WHERE e.device_id = ?
+                ORDER BY nd.id ASC
+                """,
+                (device_id,),
+            ).fetchall()
+            heartbeat = conn.execute(
+                "SELECT * FROM device_heartbeats WHERE device_id = ?", (device_id,)
+            ).fetchone()
+            return {
+                "device_id": device_id,
+                "events": events,
+                "notification_deliveries": [dict(row) for row in deliveries],
+                "heartbeat": dict(heartbeat) if heartbeat else None,
+            }
+
+    def purge_device(self, device_id: str) -> dict:
+        """Borra TODO el rastro de un dispositivo (eventos, decisiones, entregas, heartbeat).
+
+        Pensado para decommission: llamar SIEMPRE después de exportar
+        (export_device_events) si se quiere conservar el histórico archivado.
+        """
+        with self._connect() as conn:
+            event_ids = [
+                row["id"] for row in conn.execute(
+                    "SELECT id FROM events WHERE device_id = ?", (device_id,)
+                ).fetchall()
+            ]
+            deliveries_deleted = 0
+            decisions_deleted = 0
+            if event_ids:
+                placeholders = ",".join("?" * len(event_ids))
+                deliveries_deleted = conn.execute(
+                    f"DELETE FROM notification_deliveries WHERE event_id IN ({placeholders})",
+                    event_ids,
+                ).rowcount
+                decisions_deleted = conn.execute(
+                    f"DELETE FROM decisions WHERE event_id IN ({placeholders})",
+                    event_ids,
+                ).rowcount
+            events_deleted = conn.execute(
+                "DELETE FROM events WHERE device_id = ?", (device_id,)
+            ).rowcount
+            heartbeats_deleted = conn.execute(
+                "DELETE FROM device_heartbeats WHERE device_id = ?", (device_id,)
+            ).rowcount
+            return {
+                "events_deleted": events_deleted,
+                "decisions_deleted": decisions_deleted,
+                "deliveries_deleted": deliveries_deleted,
+                "heartbeats_deleted": heartbeats_deleted,
+            }
+
     def event_counts_since(self, since: datetime) -> dict:
         with self._connect() as conn:
             row = conn.execute(
