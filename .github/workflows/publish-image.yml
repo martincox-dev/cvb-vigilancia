@@ -19,6 +19,10 @@ jobs:
   publish:
     runs-on: ubuntu-latest
 
+    outputs:
+      image_tag: ${{ steps.vars.outputs.image_tag }}
+      image_digest: ${{ steps.build.outputs.digest }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,7 +47,12 @@ jobs:
             type=sha,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
 
+      - name: Compute deploy image tag
+        id: vars
+        run: echo "image_tag=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -52,3 +61,40 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  deploy:
+    name: Deploy to Bunny (production)
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Update Magic Container image
+        uses: BunnyWay/actions/container-update-image@671d620bdaac002d2aa7f3dd0dda03dd99c5b749
+        with:
+          api_key: ${{ secrets.BUNNY_API_KEY }}
+          app_id: C18aeEvU5oynHTC
+          container: Container-1
+          image_tag: ${{ needs.publish.outputs.image_tag }}
+          image_digest: ${{ needs.publish.outputs.image_digest }}
+
+      - name: Trigger redeploy
+        run: |
+          curl -sf -X POST \
+            -H "AccessKey: ${{ secrets.BUNNY_API_KEY }}" \
+            -H "Content-Type: application/json" \
+            "https://api.bunny.net/mc/apps/C18aeEvU5oynHTC/deploy"
+
+      - name: Wait for the new pod to be healthy
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "https://vigilancia.cvbenicasim.com/health")
+            if [ "$code" = "200" ]; then
+              echo "Healthy after attempt $i."
+              exit 0
+            fi
+            echo "Attempt $i: health check returned $code, retrying..."
+            sleep 10
+          done
+          echo "::error::vigilancia.cvbenicasim.com/health did not return 200 within the timeout."
+          exit 1
