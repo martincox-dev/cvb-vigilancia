@@ -23,7 +23,9 @@ sync_loop() {
   done
 }
 
-sync_loop &
+if [ "${CVB_SYNC_ENABLED:-true}" = "true" ]; then
+  sync_loop &
+fi
 
 exec python3 -m cvb_vigilance.server \
   --config "$CONFIG_PATH" \

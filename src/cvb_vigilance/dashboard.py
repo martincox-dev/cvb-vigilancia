@@ -749,11 +749,16 @@ function renderEvents(events) {
 let pulling = false;
 async function pullFresh() {
   if (pulling) return;
+  const adminToken = window.prompt("Clave de administración para actualizar los dispositivos:");
+  if (!adminToken) return;
   pulling = true;
   const btn = document.getElementById("refresh-btn");
   if (btn) btn.classList.add("spin");
   try {
-    await fetch("/dashboard/refresh", { method: "POST", cache: "no-store" });
+    const response = await fetch("/dashboard/refresh", {
+      method: "POST", cache: "no-store", headers: { "X-Admin-Token": adminToken }
+    });
+    if (!response.ok) window.alert("No se ha podido actualizar. Comprueba la clave de administración.");
   } catch (e) {
     console.error(e);
   } finally {
@@ -823,7 +828,7 @@ function tick() {
 }
 setInterval(tick, 1000); tick();
 document.getElementById("refresh-btn").addEventListener("click", pullFresh);
-refresh().then(pullFresh);        // render rápido desde la base, luego lectura fresca a PAJ
+refresh(); // La consulta pública no inicia acciones ni lecturas adicionales de PAJ.
 setInterval(refresh, REFRESH_MS); // el ciclo de 30 s solo relee de la base, sin tocar PAJ
 initWebcam();
 </script>

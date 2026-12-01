@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import os
 from datetime import datetime
@@ -43,6 +44,8 @@ def create_handler(service: VigilanceService):
                 )
                 return
             if path == "/sync/paj":
+                if not self._authorize_mutation():
+                    return
                 try:
                     result = sync_latest_notifications(service, service.config)
                 except Exception as exc:  # noqa: BLE001
@@ -58,6 +61,8 @@ def create_handler(service: VigilanceService):
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
             path = parsed.path
+            if not self._authorize_mutation():
+                return
             if path == "/dashboard/refresh":
                 self._json_response(HTTPStatus.OK, refresh_now(service, service.config))
                 return
@@ -88,6 +93,14 @@ def create_handler(service: VigilanceService):
                 )
                 return
             self._json_response(HTTPStatus.OK, result)
+
+        def _authorize_mutation(self) -> bool:
+            expected = os.environ.get("CVB_ADMIN_TOKEN", "")
+            supplied = self.headers.get("X-Admin-Token", "")
+            if not expected or not hmac.compare_digest(supplied, expected):
+                self._json_response(HTTPStatus.UNAUTHORIZED, {"error": "unauthorized"})
+                return False
+            return True
 
         def _handle_purge_device(self, query: dict) -> None:
             """Borra el rastro completo de un dispositivo DECOMISIONADO (fuera de config).
