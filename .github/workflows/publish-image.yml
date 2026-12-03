@@ -73,7 +73,7 @@ jobs:
         uses: BunnyWay/actions/container-update-image@671d620bdaac002d2aa7f3dd0dda03dd99c5b749
         with:
           api_key: ${{ secrets.BUNNY_API_KEY }}
-          app_id: C18aeEvU5oynHTC
+          app_id: 2cvfDTBYDRr8Pfv
           container: Container-1
           image_tag: ${{ needs.publish.outputs.image_tag }}
           image_digest: ${{ needs.publish.outputs.image_digest }}
@@ -83,12 +83,12 @@ jobs:
           curl -sf -X POST \
             -H "AccessKey: ${{ secrets.BUNNY_API_KEY }}" \
             -H "Content-Type: application/json" \
-            "https://api.bunny.net/mc/apps/C18aeEvU5oynHTC/deploy"
+            "https://api.bunny.net/mc/apps/2cvfDTBYDRr8Pfv/deploy"
 
       - name: Wait for the new pod to be healthy
         run: |
           for i in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w "%{http_code}" "https://vigilancia.cvbenicasim.com/health")
+            code=$(curl -s -o /dev/null -w "%{http_code}" "https://mc-n7073lpqde.bunny.run/health")
             if [ "$code" = "200" ]; then
               echo "Healthy after attempt $i."
               exit 0
